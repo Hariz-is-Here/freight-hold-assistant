@@ -27,6 +27,24 @@ def cmd_check_data(args) -> int:
     return 0
 
 
+def cmd_split(args) -> int:
+    from fha import split
+
+    path = settings.PROJECT_DIR / "eval" / "split.csv"
+    if path.exists() and not args.force:
+        print(f"{path} already exists. The split is fixed once made; use --force only if the job list itself changed.")
+        return 1
+    rows = split.make_split(settings.load())
+    split.write_split(rows, path)
+    counts = {}
+    for row in rows:
+        counts[(row["stratum"], row["split"])] = counts.get((row["stratum"], row["split"]), 0) + 1
+    for key in sorted(counts):
+        print(*key, counts[key])
+    print(path)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fha", description="Freight hold assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -37,6 +55,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check-data", help="read every export and company file and report counts and problems")
     check.set_defaults(func=cmd_check_data)
+
+    make_split = sub.add_parser("split", help="make the fixed build/test split of jobs used for evaluation")
+    make_split.add_argument("--force", action="store_true")
+    make_split.set_defaults(func=cmd_split)
 
     return parser
 
