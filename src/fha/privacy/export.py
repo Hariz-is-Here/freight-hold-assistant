@@ -14,19 +14,11 @@ def _write(path: Path, rows: list[dict]) -> None:
             f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
 
 
-def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Counter:
-    counts = Counter()
-
-    def m(text, origin):
-        result = masker.mask(text or "", origin)
-        counts.update(result.counts)
-        return result.text
-
-    rows = []
-    mails, failed = email_reader.read_emails(exports / "emails")
+def _masked_rows(m, mails, tracker_rows, parties) -> dict[str, list[dict]]:
+    emails = []
     for mail in mails:
         origin = f"email {mail.file}"
-        rows.append(
+        emails.append(
             {
                 "file": mail.file,
                 "sent": mail.sent,
@@ -40,14 +32,10 @@ def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Cou
                 "attachments": len(mail.attachments),
             }
         )
-    _write(out_dir / "emails.jsonl", rows)
-    counts["emails"] = len(rows)
-    counts["emails failed"] = len(failed)
-
-    rows = []
-    for row in tracker.read_tracker(exports / "Ops_Tracker.xlsx", year).rows:
+    remarks = []
+    for row in tracker_rows:
         origin = f"Ops_Tracker {row.source.sheet} row {row.source.line}"
-        rows.append(
+        remarks.append(
             {
                 "job_no": row.job_no,
                 "sheet": row.source.sheet,
@@ -63,20 +51,46 @@ def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Cou
                 "contact": m(row.contact, origin),
             }
         )
-    _write(out_dir / "tracker.jsonl", rows)
-    counts["tracker rows"] = len(rows)
+    party_rows = [
+        {
+            "party_id": row["PARTYID"],
+            "name": m(row.get("NAME", ""), "SE16_PTYMST"),
+            "type": row.get("PTYPE", ""),
+            "country": row.get("COUNTRY", ""),
+            "has_id_number": bool(row.get("NRIC")),
+        }
+        for row in parties
+    ]
+    return {"emails": emails, "tracker": remarks, "parties": party_rows}
 
-    rows = []
-    for row in se16.read_table(exports / "SE16_PTYMST.txt").rows:
-        rows.append(
-            {
-                "party_id": row["PARTYID"],
-                "name": m(row.get("NAME", ""), "SE16_PTYMST"),
-                "type": row.get("PTYPE", ""),
-                "country": row.get("COUNTRY", ""),
-                "has_id_number": bool(row.get("NRIC")),
-            }
-        )
-    _write(out_dir / "parties.jsonl", rows)
-    counts["parties"] = len(rows)
+
+def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Counter:
+    mails, failed = email_reader.read_emails(exports / "emails")
+    tracker_rows = tracker.read_tracker(exports / "Ops_Tracker.xlsx", year).rows
+    parties = se16.read_table(exports / "SE16_PTYMST.txt").rows
+
+    first = Counter()
+
+    def learn(text, origin):
+        result = masker.mask(text or "", origin)
+        first.update(result.counts)
+        return result.text
+
+    _masked_rows(learn, mails, tracker_rows, parties)
+
+    counts = Counter()
+
+    def final(text, origin):
+        result = masker.mask(text or "", origin)
+        counts.update(result.counts)
+        return result.text
+
+    tables = _masked_rows(final, mails, tracker_rows, parties)
+    for name, rows in tables.items():
+        _write(out_dir / f"{name}.jsonl", rows)
+    counts["emails"] = len(mails)
+    counts["emails failed"] = len(failed)
+    counts["tracker rows"] = len(tracker_rows)
+    counts["parties"] = len(parties)
+    counts["names found by the local model in the first pass"] = first["PERSON by local model"]
     return counts

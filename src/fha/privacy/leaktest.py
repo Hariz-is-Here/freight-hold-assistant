@@ -32,25 +32,25 @@ def make_canaries(seed_value: int = 7) -> dict[str, str]:
     known_phone = f"+60 1{rng.randrange(2, 9)}-{rng.randrange(100, 999)} {rng.randrange(1000, 9999)}"
     return {
         "known_company": "Kenari Ujian Enterprise",
-        "known_contact": "Siti Kenari binti Ujian",
+        "known_contact": "Rekaan Kenari binti Ujian",
         "known_phone": known_phone,
         "known_phone_compact": "0" + re.sub(r"\D", "", known_phone)[2:],
         "known_email": "siti.kenari@canary.example",
-        "known_address": "No. 7, Jalan Kenari 3, 41000 Klang, Selangor, Malaysia",
+        "known_address": f"No. {rng.randrange(2, 99)}, Jalan Kenari {rng.randrange(1, 9)}, {41000 + rng.randrange(900)} Klang, Selangor, Malaysia",
         "known_ic": ic(),
         "chat_id": str(rng.randrange(700000000, 799999999)),
-        "sender_name": "Ravi Kenari a/l Ujiandran",
+        "sender_name": "Cubaan Kenari a/l Ujiandran",
         "sender_email": "ravi.kenari@canary.example",
-        "greeting_name": "Kenari Wong",
-        "honorific_name": "Tarmizi Kenariwan",
+        "greeting_name": "Kenari Sampel",
+        "honorific_name": "Palsu Kenariwan",
         "signoff_name": "Norkenari Ujiani",
-        "label_name": "Faridah Kenarisah",
+        "label_name": "Sampelia Kenarisah",
         "loose_phone": mobile(),
         "loose_ic": ic(),
         "loose_passport": "A" + "".join(str(rng.randrange(10)) for _ in range(8)),
-        "loose_address": "No. 21, Jalan Ujian 5, 42000 Port Klang, Selangor",
+        "loose_address": f"No. {rng.randrange(2, 99)}, Jalan Ujian {rng.randrange(1, 9)}, {42000 + rng.randrange(900)} Port Klang, Selangor",
         "free_text_name": "Kenarina Ujianti",
-        "tracker_name": "Zaleha Kenariyah",
+        "tracker_name": "Contohna Kenariyah",
         "tracker_phone": mobile(),
         "handler": "Kenari Staff Ujianto",
     }
@@ -101,12 +101,12 @@ def build_canary_copy(data_dir: Path, target: Path, c: dict[str, str]) -> None:
         _eml(
             f"{c['sender_name']} <{c['sender_email']}>",
             "Re: permit status",
-            f"Dear team,\n\nAttn: {c['label_name']}\nPassport no {c['loose_passport']}. Call me at {c['known_phone']}.\n\nThanks,\nRavi\n",
+            f"Dear team,\n\nAttn: {c['label_name']}\nPassport no {c['loose_passport']}. Call me at {c['known_phone']}.\n\nThanks,\nCubaan\n",
         )
     )
     (exports / "emails" / "canary_3.eml").write_bytes(
         _eml(
-            f"Siti Kenari <{c['known_email']}>",
+            f"Rekaan Kenari <{c['known_email']}>",
             "Kontena masih tahan",
             f"Salam Puan {c['tracker_name']},\n\nKontena untuk IM260001 masih tahan. Sila hubungi saya di {c['known_phone_compact']}. "
             f"IC saya {c['known_ic']}.\n\nTerima kasih,\n{c['known_contact']}\n",

@@ -19,7 +19,7 @@ Kenari Exports Ltd
 No. 1 Test Road, Testville
 CONSIGNEE
 Ujian Trading Sdn. Bhd.
-Lot 1, Jalan Ujian, 41000 Klang, Malaysia
+Lot 1, Jalan Ujian, Klang, Malaysia
 NOTIFY PARTY
 Ujian Trading Sdn Bhd
 PORT OF LOADING

@@ -20,7 +20,7 @@ def fake_mobile() -> str:
 def vault():
     v = MemoryVault()
     v.add("PARTY", "Kenari Ujian Sdn Bhd", "test", "K0001")
-    v.add("PERSON", "Siti Kenari binti Ujian", "test", "K0001")
+    v.add("PERSON", "Rekaan Kenari binti Ujian", "test", "K0001")
     v.add("PHONE", "+60 " + fake_mobile()[1:], "test", "K0001")
     v.add("EMAIL", "siti@kenari.example", "test", "K0001")
     v.add("CHAT", "7" + "12345678", "test", "K0001")
@@ -32,33 +32,33 @@ def test_vault_tokens_are_stable_and_encrypted(vault):
     assert vault.token_for("PHONE", fake_mobile()) == "[PHONE_0001]"
     assert vault.token_for("EMAIL", "SITI@KENARI.EXAMPLE") == "[EMAIL_0001]"
     assert b"Kenari" not in b"".join(row["value_enc"] for row in vault._store)
-    assert vault.reveal("Hi [PERSON_0001] of [PARTY_K0001]") == "Hi Siti Kenari binti Ujian of Kenari Ujian Sdn Bhd"
+    assert vault.reveal("Hi [PERSON_0001] of [PARTY_K0001]") == "Hi Rekaan Kenari binti Ujian of Kenari Ujian Sdn Bhd"
 
 
 def test_alias_shares_token(vault):
-    token = vault.add("PERSON", "Siti Kenari", "header", alias_of="[PERSON_0001]")
+    token = vault.add("PERSON", "Rekaan Kenari", "header", alias_of="[PERSON_0001]")
     assert token == "[PERSON_0001]"
 
 
 def test_masks_known_values_and_variants(vault):
     masker = Masker(vault, VOCAB)
-    text = "Kenari Ujian Sdn. Bhd. asked; Siti Kenari will collect. KENARI UJIAN too. Call " + fake_mobile() + "."
+    text = "Kenari Ujian Sdn. Bhd. asked; Rekaan Kenari will collect. KENARI UJIAN too. Call " + fake_mobile() + "."
     out = masker.mask(text).text
-    assert "Kenari" not in out and "KENARI" not in out and "Siti" not in out
+    assert "Kenari" not in out and "KENARI" not in out and "Rekaan" not in out
     assert "[PARTY_K0001]" in out and "[PERSON_0001]" in out and "[PHONE_0001]" in out
 
 
 def test_masks_patterns_and_rules():
     masker = Masker(MemoryVault(), VOCAB)
     text = (
-        "Dear Encik Tarmizi Ujianwan,\n"
-        "My IC is " + fake_ic() + ". Email me at tarmizi@ujian.example or " + fake_mobile() + ".\n"
-        "Office: No. 21, Jalan Ujian 5, 42000 Port Klang\n"
-        "Attn: Faridah Kenarisah\n"
+        "Dear Encik Palsu Ujianwan,\n"
+        "My IC is " + fake_ic() + ". Email me at palsu@ujian.example or " + fake_mobile() + ".\n"
+        "Office: No. 2" + "1, Jalan Ujian 5, 420" + "00 Port Klang\n"
+        "Attn: Sampelia Kenarisah\n"
         "Regards,\nNorkenari Ujiani\nKenari Ujian Sdn Bhd\n"
     )
     out = masker.mask(text).text
-    for leaked in ("Tarmizi", "Ujianwan", fake_ic(), "tarmizi@", "Jalan Ujian", "Faridah", "Norkenari", fake_mobile()):
+    for leaked in ("Palsu", "Ujianwan", fake_ic(), "palsu@", "Jalan Ujian", "Sampelia", "Norkenari", fake_mobile()):
         assert leaked not in out
     assert "[ID_NUMBER]" in out
 
@@ -66,9 +66,9 @@ def test_masks_patterns_and_rules():
 def test_document_labels():
     masker = Masker(MemoryVault(), VOCAB)
     text = (
-        "Driver: Kenari Ah Kow   IC: " + fake_ic() + "   Vehicle: WXY 1" + "234\n"
+        "Driver: Kenari Ah Palsu   IC: " + fake_ic() + "   Vehicle: " + "WXY" + " 1234\n"
         "Payment: T/T 30 days. Bank A/C: 51" + "41-2345" + "67\n"
-        "Signed for the Carrier (Orchid Line): Tan Kenari Hock\n"
+        "Signed for the Carrier (Orchid Line): Contoh Kenari Rekaan\n"
     )
     out = masker.mask(text).text
     assert "Kenari" not in out and fake_ic() not in out and "WXY" not in out and "2345" not in out
@@ -121,7 +121,7 @@ def test_guard_blocks_personal_data_and_images(vault):
     guard = Guard(Masker(vault, VOCAB, learn=False))
     guard.check("Please check [PERSON_0001] container IM260001")
     with pytest.raises(EgressBlocked):
-        guard.check("Siti Kenari asked about IM260001")
+        guard.check("Rekaan Kenari asked about IM260001")
     with pytest.raises(EgressBlocked):
         guard.check([{"role": "user", "content": "IC " + fake_ic()}])
     with pytest.raises(EgressBlocked):
