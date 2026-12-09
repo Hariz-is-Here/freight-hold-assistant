@@ -39,6 +39,8 @@ logs/raw/
 
 !eval/split.csv
 !eval/questions/*.csv
+!eval/labels/*.csv
+!eval/results/**/*.csv
 !docs/*.png
 !requirements*.txt
 

@@ -1,0 +1,31 @@
+job_no,cause,confidence,by,rejected,evidence,dd_days,dd_amount,mismatches,citations_good,citations,seconds
+EX260007,export_permit,high,AI,0,email 20260618_0023.eml,14,2640.00,,2,2,4.79
+EX260026,late_documents,high,AI,0,email 20260725_0141.eml; email 20260729_0163.eml,1,160.00,,2,2,3.31
+EX260029,not_enough_evidence,medium,AI,0,email 20260726_0144.eml; Ops_Tracker sheet EXPORT row 11; email 20260729_0160.eml,0,0.00,,4,4,2.72
+EX260049,not_enough_evidence,medium,AI,0,email 20260901_0280.eml; email 20260905_0299.eml; Ops_Tracker sheet EXPORT row 18,0,0.00,,4,4,6.07
+EX260052,export_permit,medium,AI,0,email 20260907_0307.eml,15,2175.00,,2,2,2.35
+EX260061,not_enough_evidence,low,rules,0,,2,250.00,,0,0,0.01
+EX260068,empty_shortage,high,AI,0,email 20261008_0401.eml; Ops_Tracker sheet EXPORT row 25,0,0.00,,2,2,2.1
+EX260086,k2_query,high,AI,0,email 20261030_0491.eml; email 20261030_0491.eml,10,1075.00,,2,2,2.18
+EX260087,k2_query,medium,AI,0,email 20261104_0502.eml; email 20261109_0528.eml,0,0.00,,4,4,1.64
+IM260003,valuation_query,medium,AI,0,email 20260626_0045.eml,12,1740.00,,2,2,2.01
+IM260004,vessel_delay,medium,AI,0,email 20260619_0025.eml; email 20260617_0018.eml,1,90.00,,2,2,1.74
+IM260008,not_enough_evidence,medium,AI,0,email 20260701_0061.eml; email 20260630_0057.eml; email 20260701_0064.eml,30,4455.00,,4,4,2.44
+IM260010,document_mismatch,medium,AI,0,,0,0.00,gross weight,3,3,1.78
+IM260013,import_permit,medium,AI,0,email 20260704_0076.eml,28,3600.00,,5,5,2.05
+IM260018,import_permit,medium,AI,0,email 20260715_0109.eml,18,2295.00,,2,2,1.92
+IM260022,do_held,medium,AI,0,documents/scan_20260712_0959_442.pdf page 1 (scan),6,750.00,,2,2,1.9
+IM260023,not_enough_evidence,low,rules,0,,0,0.00,,0,0,0.01
+IM260036,duty_unpaid,medium,AI,0,email 20260820_0236.eml,12,1660.00,gross weight,5,5,2.47
+IM260039,not_enough_evidence,low,rules,0,,0,0.00,,0,0,0.01
+IM260042,not_enough_evidence,low,AI,0,Ops_Tracker sheet AUG 26 row 9; email 20260819_0232.eml; email 20260827_0262.eml,4,300.00,,2,2,1.34
+IM260058,vessel_delay,high,AI,0,email 20260919_0345.eml,0,0.00,,2,2,1.64
+IM260063,hs_query,medium,AI,0,email 20261005_0388.eml,0,0.00,,2,2,2.0
+IM260064,not_enough_evidence,low,rules,0,,0,0.00,,0,0,0.01
+IM260070,not_enough_evidence,medium,AI,0,email 20261022_0448.eml; email 20261026_0470.eml,18,2260.00,,4,4,1.49
+IM260074,not_enough_evidence,low,rules,0,,4,580.00,,0,0,0.01
+IM260079,not_enough_evidence,low,rules,0,,4,600.00,,0,0,0.01
+IM260083,not_enough_evidence,medium,AI,0,email 20261112_0538.eml; email 20261112_0538.eml; email 20261115_0550.eml,5,450.00,,5,5,2.22
+IM260089,not_enough_evidence,low,AI,0,Ops_Tracker sheet SEP-OCT 26 row 24; email 20261106_0511.eml; email 20261118_0564.eml,0,0.00,,2,2,1.84
+IM260093,vessel_delay,high,AI,0,email 20261118_0559.eml; email 20261116_0555.eml; email 20261118_0559.eml,0,0.00,,4,4,1.49
+IM260099,import_permit,medium,AI,0,,0,0.00,,2,2,1.23

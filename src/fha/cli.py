@@ -501,6 +501,12 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--model", default="")
     ask_cmd.set_defaults(func=cmd_ask)
     sub.add_parser("kb-embed", help="add local embeddings to indexed chunks that have none").set_defaults(func=cmd_kb_embed)
+    sub.add_parser("eval-sheets", help="write labelling sheets for the test jobs to work/eval/sheets").set_defaults(func=cmd_eval_sheets)
+    eval_cmd = sub.add_parser("eval", help="run the test jobs and my own customer messages against each model")
+    eval_cmd.add_argument("--label", default="before", help="folder name under eval/results, such as before or after")
+    eval_cmd.add_argument("--models", default="rules,gpt-6-luna,gpt-5.6-luna")
+    eval_cmd.add_argument("--rescore", action="store_true", help="score a saved run again with the current labels, without calling any model")
+    eval_cmd.set_defaults(func=cmd_eval)
     sub.add_parser("kb-compare", help="compare keyword and hybrid search on eval/questions/kb_questions.csv").set_defaults(func=cmd_kb_compare)
     worker_cmd = sub.add_parser("worker", help="poll Telegram, file tickets, draft replies, send approved ones, email reminders")
     worker_cmd.add_argument("--once", action="store_true", help="do one round and stop")
@@ -514,6 +520,64 @@ def build_parser() -> argparse.ArgumentParser:
     web_cmd.set_defaults(func=cmd_web)
 
     return parser
+
+
+def cmd_eval_sheets(args) -> int:
+    from fha import db
+    from fha.evaluation.sheets import test_jobs, write_sheets
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    config = settings.load()
+    jobs = test_jobs(settings.PROJECT_DIR / "eval" / "split.csv")
+    with db.connect(config) as conn:
+        masker = Masker(PostgresVault(config.vault_key, conn), _vocabulary(config), learn=False)
+        count = write_sheets(conn, jobs, masker, config.work_dir / "eval" / "sheets", settings.PROJECT_DIR / "eval" / "labels" / "test_labels.csv")
+    print(f"wrote {count} labelling sheets to {config.work_dir / 'eval' / 'sheets'} and the label file eval/labels/test_labels.csv (kept if it was there)")
+    return 0
+
+
+def _eval_models(args, config, out_dir, labels_file):
+    from fha import db
+    from fha.desk.agent import Tools
+    from fha.evaluation import run
+    from fha.llm import CloudModel
+    from fha.privacy.guard import Guard
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    with db.connect(config) as conn:
+        guard = Guard(Masker(PostgresVault(config.vault_key, conn), _vocabulary(config), learn=False))
+        embedder, _ = kb_tools(config, conn, False)
+
+        def tools_for_model(name):
+            model = None if name == "rules" else CloudModel(config.llm_api_key, guard, None)
+            return Tools(conn, model, name, embedder, config.as_of_date, config.exports_dir, config.company_dir / "procedures")
+
+        models = [m.strip() for m in args.models.split(",") if m.strip()]
+        summaries = run.run(conn, config, tools_for_model, models, settings.PROJECT_DIR / "eval" / "split.csv",
+                            settings.PROJECT_DIR / "eval" / "questions" / "desk_messages.csv", labels_file, out_dir, config.work_dir / "eval")
+    return summaries, models
+
+
+def cmd_eval(args) -> int:
+    from fha.evaluation import run
+
+    config = settings.load()
+    out_dir = settings.PROJECT_DIR / "eval" / "results" / args.label
+    labels_file = settings.PROJECT_DIR / "eval" / "labels" / "test_labels.csv"
+    if args.rescore:
+        summaries = run.rescore(out_dir, labels_file)
+        models = [s["model"] for s in summaries]
+    else:
+        summaries, models = _eval_models(args, config, out_dir, labels_file)
+    labelled = len(run.Labels.read(labels_file).rows)
+    jobs = sum(1 for _ in (out_dir / models[0] / "jobs.csv").open(encoding="utf-8")) - 1
+    cases = sum(1 for _ in (out_dir / models[0] / "desk.csv").open(encoding="utf-8")) - 1
+    report = run.report_md(summaries, args.label, jobs, cases, labelled)
+    (out_dir / "summary.md").write_text(report, encoding="utf-8")
+    print(report)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

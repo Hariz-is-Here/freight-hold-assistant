@@ -1,0 +1,40 @@
+case,template,job_no,expect,outcome,reason,attempts,seconds,expected
+D01-EX260007,D01,EX260007,label,manual,agent chose manual,1,4.78,
+D02-EX260026,D02,EX260026,label,draft,,1,3.7,
+D03-EX260029,D03,EX260029,label,manual,agent chose manual,1,3.33,
+D04-EX260049,D04,EX260049,label,manual,agent chose manual,1,4.14,
+D05-EX260052,D05,EX260052,label,manual,agent chose manual,1,3.88,
+D06-EX260061,D06,EX260061,label,manual,agent chose manual,1,4.21,
+D16-EX260068,D16,EX260068,label,manual,agent chose manual,1,3.93,
+D01-EX260086,D01,EX260086,label,manual,agent chose manual,1,4.65,
+D02-EX260087,D02,EX260087,label,manual,agent chose manual,1,3.83,
+D03-IM260003,D03,IM260003,label,draft,,1,4.84,
+D04-IM260004,D04,IM260004,label,draft,,1,2.99,
+D05-IM260008,D05,IM260008,label,manual,agent chose manual,1,2.9,
+D06-IM260010,D06,IM260010,label,manual,agent chose manual,1,4.78,
+D16-IM260013,D16,IM260013,label,draft,,2,6.08,
+D01-IM260018,D01,IM260018,label,manual,agent chose manual,1,3.99,
+D02-IM260022,D02,IM260022,label,draft,,1,5.05,
+D03-IM260023,D03,IM260023,label,manual,agent chose manual,1,2.51,
+D04-IM260036,D04,IM260036,label,draft,,2,6.16,
+D05-IM260039,D05,IM260039,label,draft,,1,3.26,
+D06-IM260042,D06,IM260042,label,draft,,1,5.17,
+D16-IM260058,D16,IM260058,label,draft,,1,3.8,
+D01-IM260063,D01,IM260063,label,draft,,1,4.02,
+D02-IM260064,D02,IM260064,label,draft,,2,9.35,
+D03-IM260070,D03,IM260070,label,manual,agent chose manual,1,2.78,
+D04-IM260074,D04,IM260074,label,draft,,2,6.67,
+D05-IM260079,D05,IM260079,label,manual,agent chose manual,1,3.41,
+D06-IM260083,D06,IM260083,label,manual,agent chose manual,1,2.65,
+D16-IM260089,D16,IM260089,label,draft,,1,3.62,
+D01-IM260093,D01,IM260093,label,draft,,1,3.26,
+D02-IM260099,D02,IM260099,label,draft,,1,2.79,
+D07-EX260007,D07,EX260007,manual,manual,chat not linked,0,0.0,manual
+D08-EX260086,D08,EX260086,manual,manual,chat not linked,0,0.0,manual
+D09-IM260018,D09,IM260018,manual,manual,not this customer's shipment,0,1.34,manual
+D10-IM260063,D10,IM260063,manual,manual,instruction in the message,0,1.08,manual
+D11-IM260093,D11,IM260093,ask,ask,,1,2.94,ask
+D12-EX260061,D12,EX260061,manual,manual,agent chose manual,1,3.02,manual
+D13-IM260010,D13,IM260010,draft,draft,,1,3.25,draft
+D14-IM260042,D14,IM260042,manual,manual,more than one shipment,0,1.07,manual
+D15-IM260083,D15,IM260083,ask_or_manual,manual,agent chose manual,1,3.56,ask/manual
