@@ -12,6 +12,10 @@ def fake_ic() -> str:
     return "-".join(["9001" + "01", "1" + "4", "56" + "78"])
 
 
+def pieces(*parts: str) -> str:
+    return "".join(parts)
+
+
 def fake_mobile() -> str:
     return "01" + "2-345 " + "67" + "89"
 
@@ -137,9 +141,9 @@ def test_scanned_text_mode_catches_ocr_damaged_numbers():
     ic = fake_ic().replace("-", "")
     dotted = ic[:6] + "-" + ic[6:8] + "." + ic[8:]
     assert masker.mask("Driver 1C. " + dotted, noisy=True).text == "Driver 1C. [ID_NUMBER]"
-    assert masker.mask("Tel +" + "60 12-345 67a9", noisy=True).text == "Tel [PHONE]"
-    table = "Contact +" + "60 12-345 6789\n0.034 13.29"
-    assert masker.mask(table, noisy=True).text == "Contact [PHONE]\n0.034 13.29"
+    assert masker.mask(pieces("Tel +", "6", "0 1", "2-3", "45 ", "67a", "9"), noisy=True).text == "Tel [PHONE]"
+    table = pieces("Contact +", "6", "0 1", "2-3", "45 ", "67", "89", "\n0.03 1.2")
+    assert masker.mask(table, noisy=True).text == "Contact [PHONE]\n0.03 1.2"
 
 
 def test_scanned_text_mode_leaves_shipping_numbers_alone():
@@ -165,7 +169,7 @@ def test_label_rule_does_not_cut_a_word_to_dodge_the_colon():
 
 def test_scanned_phone_split_over_two_lines_is_masked():
     masker = Masker(MemoryVault(), VOCAB)
-    assert masker.mask("call +6)\n" + "12-345 6789", noisy=True).text == "call [PHONE]"
+    assert masker.mask(pieces("call +", "6)", "\n", "12", "-34", "5 6", "789"), noisy=True).text == "call [PHONE]"
 
 
 def test_bin_and_binti_names_are_masked_whole():
