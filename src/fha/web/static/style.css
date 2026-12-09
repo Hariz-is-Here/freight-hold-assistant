@@ -1,0 +1,28 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1d2329; }
+header { display: flex; gap: 1rem; align-items: center; padding: .6rem 1.2rem; background: #17324d; color: #fff; }
+header a, header .who { color: #fff; }
+.brand { font-weight: 600; text-decoration: none; margin-right: auto; }
+main { max-width: 1100px; margin: 1rem auto; padding: 0 1rem; }
+.card { background: #fff; border: 1px solid #dde1e6; border-radius: 6px; padding: .8rem 1.1rem; margin-bottom: .9rem; }
+.card.warn { border-left: 4px solid #c9822b; }
+.narrow { max-width: 360px; margin: 3rem auto; display: grid; gap: .7rem; }
+h1 { font-size: 1.3rem; margin: 0; }
+h2 { font-size: 1rem; margin: .2rem 0 .5rem; color: #17324d; }
+.title { font-size: 1.15rem; font-weight: 600; margin: .2rem 0; }
+.sub { margin: .2rem 0; color: #4a5560; }
+.names { font-size: .85rem; color: #4a5560; margin: .5rem 0 0; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { padding: .15rem 0; line-height: 1.4; }
+li.d1 { padding-left: 1.4rem; color: #3b4652; font-size: .93rem; }
+li.d2 { padding-left: 2.8rem; color: #3b4652; font-size: .9rem; }
+.search { display: flex; gap: .6rem; margin-bottom: 1rem; }
+.search input[name=q] { flex: 1; }
+input, button { font: inherit; padding: .45rem .6rem; }
+button { background: #17324d; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+header button { background: #2c5378; }
+.check { display: flex; align-items: center; gap: .3rem; }
+.inline { display: inline; }
+.error { color: #a32020; }
+pre { white-space: pre-wrap; font-family: inherit; }
+label { display: grid; gap: .2rem; }
+.check, label.check { display: flex; }

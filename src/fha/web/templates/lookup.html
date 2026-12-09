@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ job_no or "Lookup" }} - Freight hold assistant{% endblock %}
+{% block content %}
+<form method="get" action="/lookup" class="search">
+  <input name="q" value="{{ q }}" placeholder="Job, B/L or container number" required autofocus>
+  <label class="check"><input type="checkbox" name="ai" value="1" {% if ai or not q %}checked{% endif %}> AI pick</label>
+  <button type="submit">Look up</button>
+</form>
+{% if problem %}<p class="error">{{ problem }}</p>{% endif %}
+{% if head %}
+<section class="card">
+  {% for line in head %}<p class="{{ 'title' if loop.first else 'sub' }}">{{ line }}</p>{% endfor %}
+  <p class="names">
+  {% if names %}
+    Real names are shown and this view is in the audit log. <a href="/lookup?q={{ q | urlencode }}&ai={{ ai }}">Hide names</a>
+  {% else %}
+    Names are shown as tokens. <a href="/lookup?q={{ q | urlencode }}&ai={{ ai }}&names=1">Show real names</a>
+  {% endif %}
+  </p>
+</section>
+{% for title, rows in sections %}
+<section class="card {{ 'warn' if title in ('CONFLICTING EVIDENCE', 'MISSING EVIDENCE', 'DOCUMENT CHECK') else '' }}">
+  <h2>{{ title | capitalize | replace("D&d", "D&D") }}</h2>
+  <ul>
+  {% for depth, line in rows %}<li class="d{{ depth }}">{{ line | evidence }}</li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

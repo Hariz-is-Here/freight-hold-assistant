@@ -244,6 +244,41 @@ def cmd_ocr(args) -> int:
     return 0
 
 
+def cmd_add_staff(args) -> int:
+    import getpass
+
+    from fha import db
+    from fha.web import auth
+
+    config = settings.load()
+    db.upgrade(config)
+    password = getpass.getpass(f"Password for {args.username} (at least {auth.MIN_PASSWORD} characters): ")
+    if password != getpass.getpass("Same password again: "):
+        print("The two passwords are different. Nothing was saved.")
+        return 1
+    try:
+        with db.connect(config) as conn:
+            auth.add_staff(conn, args.username, password, args.role, args.name)
+            auth.audit(conn, "cli", "staff added", "staff", args.username, {"role": args.role})
+    except Exception as exc:
+        print(f"Not saved: {exc}")
+        return 1
+    print(f"Added {args.username} as {args.role}.")
+    return 0
+
+
+def cmd_web(args) -> int:
+    import uvicorn
+
+    from fha import db
+    from fha.web.app import create_app
+
+    config = settings.load()
+    db.upgrade(config)
+    uvicorn.run(create_app(config), host=args.host, port=args.port)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fha", description="Freight hold assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -288,6 +323,15 @@ def build_parser() -> argparse.ArgumentParser:
     make_split = sub.add_parser("split", help="make the fixed build/test split of jobs used for evaluation")
     make_split.add_argument("--force", action="store_true")
     make_split.set_defaults(func=cmd_split)
+    staff_cmd = sub.add_parser("add-staff", help="add a staff account (asks for the password, never stored in plain text)")
+    staff_cmd.add_argument("username")
+    staff_cmd.add_argument("--role", required=True, choices=["ops", "supervisor", "admin"])
+    staff_cmd.add_argument("--name", default="", help="name shown on the pages")
+    staff_cmd.set_defaults(func=cmd_add_staff)
+    web_cmd = sub.add_parser("web", help="run the staff web app")
+    web_cmd.add_argument("--host", default="127.0.0.1")
+    web_cmd.add_argument("--port", type=int, default=8090)
+    web_cmd.set_defaults(func=cmd_web)
 
     return parser
 

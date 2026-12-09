@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} - Freight hold assistant{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="title">{{ subject }}</p>
+  <p class="sub">{{ name }}, sent {{ sent }}</p>
+  <p class="names">
+  {% if names %}Real names are shown and this view is in the audit log. <a href="/message/{{ name }}">Hide names</a>
+  {% else %}Names are shown as tokens. <a href="/message/{{ name }}?names=1">Show real names</a>{% endif %}
+  </p>
+  <pre>{{ body }}</pre>
+</section>
+{% endblock %}
