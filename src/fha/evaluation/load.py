@@ -172,6 +172,7 @@ def clean_up(conn, tokens: list[str]) -> None:
     conn.execute("delete from ticket_messages where chat_token = any(%s)", (tokens,))
     conn.execute("delete from tickets where chat_token = any(%s)", (tokens,))
     conn.execute("delete from chat_links where chat_token = any(%s)", (tokens,))
+    conn.execute("delete from vault where kind = 'CHAT' and token = any(%s) and origin in ('load test', 'linked by load test')", (tokens,))
     conn.commit()
 
 
@@ -233,6 +234,6 @@ def report(r: dict) -> str:
         f"A new question to the assistant asked twice: {c['first_seconds']} seconds the first time (two model calls), {c['repeat_seconds']} seconds the second, from the model cache with no tokens spent. "
         "Search vectors for questions are cached in memory too, so the same question isn't embedded twice.",
         "",
-        "Test chats, tickets and links are removed at the end of the run.",
+        "Test chats, tickets, links and their vault entries are removed at the end of the run.",
     ]
     return "\n".join(lines) + "\n"

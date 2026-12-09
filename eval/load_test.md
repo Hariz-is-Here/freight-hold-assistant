@@ -41,4 +41,4 @@ So only the first request after an outage waits. Everyone else gets the answer w
 
 A new question to the assistant asked twice: 4.0 seconds the first time (two model calls), 0.03 seconds the second, from the model cache with no tokens spent. Search vectors for questions are cached in memory too, so the same question isn't embedded twice.
 
-Test chats, tickets and links are removed at the end of the run.
+Test chats, tickets, links and their vault entries are removed at the end of the run.
