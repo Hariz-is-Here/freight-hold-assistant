@@ -1,5 +1,7 @@
 # Freight hold assistant
 
+By Muhammad Hariz Bin Zulkarnain, Capstone 2 for the Generative AI for Industry 4.0 course at SHRDC.
+
 For the operations team at Selat Bestari Logistics, a freight forwarder and customs broker at Port Klang. It answers the two questions customers keep asking: "why is my container held, delayed or not shipped?" and "why was I charged demurrage and detention, and whose fault is it?".
 
 - **Shipment lookup for staff.** Type a job, B/L or container number. You get:
