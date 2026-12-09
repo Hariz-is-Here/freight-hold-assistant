@@ -4,7 +4,8 @@ from pathlib import Path
 
 from fha.privacy.mask import Masker
 from fha.readers import emails as email_reader
-from fha.readers import se16, tracker
+from fha import senders
+from fha.readers import refdata, se16, tracker
 
 
 def _write(path: Path, rows: list[dict]) -> None:
@@ -14,16 +15,18 @@ def _write(path: Path, rows: list[dict]) -> None:
             f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
 
 
-def _masked_rows(m, mails, tracker_rows, parties) -> dict[str, list[dict]]:
+def _masked_rows(m, mails, tracker_rows, parties, book) -> dict[str, list[dict]]:
     emails = []
     for mail in mails:
         origin = f"email {mail.file}"
+        sender = book.classify(mail.from_address)
         emails.append(
             {
                 "file": mail.file,
                 "sent": mail.sent,
                 "from": m(f"{mail.from_name} <{mail.from_address}>", origin),
-                "from_domain": m(mail.from_domain, origin),
+                "sender_kind": sender.kind,
+                "sender_party": f"[PARTY_{sender.party_id}]" if sender.party_id else "",
                 "to": [m(f"{n} <{a}>", origin) for n, a in mail.to],
                 "cc": [m(f"{n} <{a}>", origin) for n, a in mail.cc],
                 "subject": m(mail.subject, origin),
@@ -64,10 +67,12 @@ def _masked_rows(m, mails, tracker_rows, parties) -> dict[str, list[dict]]:
     return {"emails": emails, "tracker": remarks, "parties": party_rows}
 
 
-def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Counter:
+def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path, company_domain: str = "selatbestari.example") -> Counter:
     mails, failed = email_reader.read_emails(exports / "emails")
     tracker_rows = tracker.read_tracker(exports / "Ops_Tracker.xlsx", year).rows
     parties = se16.read_table(exports / "SE16_PTYMST.txt").rows
+    carriers = {t.carrier for t in refdata.read_tariff(exports / "REF_carrier_free_time_and_tariff.csv")} if (exports / "REF_carrier_free_time_and_tariff.csv").exists() else set()
+    book = senders.build(parties, company_domain, carriers)
 
     first = Counter()
 
@@ -76,7 +81,7 @@ def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Cou
         first.update(result.counts)
         return result.text
 
-    _masked_rows(learn, mails, tracker_rows, parties)
+    _masked_rows(learn, mails, tracker_rows, parties, book)
 
     counts = Counter()
 
@@ -85,7 +90,7 @@ def mask_sources(masker: Masker, exports: Path, year: int, out_dir: Path) -> Cou
         counts.update(result.counts)
         return result.text
 
-    tables = _masked_rows(final, mails, tracker_rows, parties)
+    tables = _masked_rows(final, mails, tracker_rows, parties, book)
     for name, rows in tables.items():
         _write(out_dir / f"{name}.jsonl", rows)
     counts["emails"] = len(mails)

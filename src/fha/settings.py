@@ -45,6 +45,7 @@ class Settings:
     smtp_from: str
     review_reminder_minutes: int
     app_base_url: str
+    company_email_domain: str
 
     @property
     def exports_dir(self) -> Path:
@@ -76,4 +77,5 @@ def load() -> Settings:
         smtp_from=_text("SMTP_FROM", "freight-desk@selat-bestari.example"),
         review_reminder_minutes=_int("REVIEW_REMINDER_MINUTES", 120),
         app_base_url=_text("APP_BASE_URL", "http://127.0.0.1:8090"),
+        company_email_domain=_text("COMPANY_EMAIL_DOMAIN", "selatbestari.example"),
     )

@@ -69,7 +69,7 @@ def peek(masked_dir: Path, what: str, count: int, vocabulary: frozenset[str], hi
     out = [f"{len(rows)} {what} rows after leaving out test jobs, showing {len(sample)}", ""]
     for row in sample:
         if what == "emails":
-            out.append(f"--- {row['file']} | {row['sent']} | from {veil(row['from'], vocabulary)} ({veil(row['from_domain'], vocabulary)})")
+            out.append(f"--- {row['file']} | {row['sent']} | from {veil(row['from'], vocabulary)} ({row['sender_kind']} {row['sender_party']})")
             out.append("subject: " + veil(row["subject"], vocabulary))
             out.append(veil(row["body"], vocabulary))
         else:

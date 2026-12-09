@@ -110,7 +110,7 @@ def cmd_mask_export(args) -> int:
     with db.connect(config) as conn:
         vault = PostgresVault(config.vault_key, conn)
         masker = Masker(vault, words, names=_local_names(config))
-        counts = mask_sources(masker, config.exports_dir, config.as_of_date.year, config.work_dir / "masked")
+        counts = mask_sources(masker, config.exports_dir, config.as_of_date.year, config.work_dir / "masked", config.company_email_domain)
         conn.commit()
     for key in sorted(counts):
         print(f"{key}: {counts[key]}")
