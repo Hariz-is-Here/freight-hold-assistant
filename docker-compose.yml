@@ -1,0 +1,60 @@
+name: freight-hold-assistant
+
+x-app: &app
+  build: .
+  image: freight-hold-assistant:dev
+  env_file: .env
+  environment:
+    DATA_DIR: /data
+    WORK_DIR: /work
+    DATABASE_URL: postgresql://fha:${POSTGRES_PASSWORD}@db:5432/fha
+    LOCAL_LLM_URL: http://host.docker.internal:11434
+  volumes:
+    - ${DATA_DIR:-../Capstone2}:/data:ro
+    - ./work:/work
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fha
+      POSTGRES_DB: fha
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run python -m fha setup first to make .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fha -d fha"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *app
+    profiles: ["tools"]
+    command: ["fha", "--help"]
+
+  dev:
+    <<: *app
+    profiles: ["dev"]
+    environment:
+      DATA_DIR: /data
+      WORK_DIR: /work
+      DATABASE_URL: postgresql://fha:${POSTGRES_PASSWORD}@db:5432/fha
+      LOCAL_LLM_URL: http://host.docker.internal:11434
+      PYTHONPATH: /app/src
+    volumes:
+      - ${DATA_DIR:-../Capstone2}:/data:ro
+      - ./work:/work
+      - ./src:/app/src:ro
+    command: ["fha", "--help"]
+
+volumes:
+  dbdata:

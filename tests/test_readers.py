@@ -109,13 +109,13 @@ def test_read_tracker_sheets(tmp_path):
     ws = wb.active
     ws.title = "NOV 26 (current)"
     ws.append(["Ops tracker November"])
-    ws.append(["Job No.", "Consignee", "B/L", "Cntr #", "ETA", "Status / Remarks", "Aina"])
-    ws.append(["im260001", "Contoh Trading", "ABCD26001234", "CSQU3054383", "5-Nov", "HLD - tunggu permit", "Aina"])
+    ws.append(["Job No.", "Consignee", "B/L", "Cntr #", "ETA", "Status / Remarks", "Staff Ujian"])
+    ws.append(["im260001", "Contoh Trading", "ABCD26001234", "CSQU3054383", "5-Nov", "HLD - tunggu permit", "Staff Ujian"])
     ws.append([None, None, None, None, None, None, None])
     ws.append(["note only", None, None, None, None, None, None])
     other = wb.create_sheet("EXPORT")
     other.append(["Job", "Shipper", "Booking/BL", "Containers", "ETD", "Status", "Remarks", "PIC"])
-    other.append(["EX260002", "Sample Export", "WXYZ26009876", "", "12/11", "BKD", "", "Ravi"])
+    other.append(["EX260002", "Sample Export", "WXYZ26009876", "", "12/11", "BKD", "", "Staff Kenari"])
     path = tmp_path / "tracker.xlsx"
     wb.save(path)
     result = tracker.read_tracker(path, 2026)
@@ -125,7 +125,7 @@ def test_read_tracker_sheets(tmp_path):
     assert first.vessel_date == date(2026, 11, 5)
     assert first.containers == ["CSQU3054383"]
     assert second.vessel_date == date(2026, 11, 12)
-    assert second.handler == "Ravi"
+    assert second.handler == "Staff Kenari"
     assert {s.reason for s in result.set_aside} == {"sheet title", "no job number"}
 
 

@@ -14,6 +14,12 @@ dependencies = [
     "openpyxl>=3.1",
     "defusedxml>=0.7",
     "pymupdf>=1.24",
+    "psycopg[binary]>=3.2",
+    "cryptography>=43",
+    "httpx>=0.27",
+    "pydantic>=2.9",
+    "numpy>=2.0",
+    "opencv-python-headless>=4.10",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +34,7 @@ fha = "fha.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fha = ["web/templates/*.html", "web/static/*"]
+fha = ["web/templates/*.html", "web/static/*", "db/migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

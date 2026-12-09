@@ -60,7 +60,7 @@ def load() -> Settings:
         data_dir=_path("DATA_DIR", PROJECT_DIR.parent / "Capstone2"),
         work_dir=_path("WORK_DIR", PROJECT_DIR / "work"),
         as_of_date=date.fromisoformat(_text("AS_OF_DATE", "2026-11-20")),
-        database_url=_text("DATABASE_URL", "postgresql://fha:fha@127.0.0.1:5433/fha"),
+        database_url=_text("DATABASE_URL", "postgresql://fha:fha@127.0.0.1:5434/fha"),
         vault_key=_text("VAULT_KEY"),
         session_secret=_text("SESSION_SECRET"),
         llm_api_key=_text("LLM_API_KEY"),
