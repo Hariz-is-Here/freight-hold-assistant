@@ -13,7 +13,7 @@ from markupsafe import Markup, escape
 from fha import db, settings
 from fha.privacy.vault import PostgresVault
 from fha.shipments import answer, report
-from fha.web import auth
+from fha.web import auth, limits
 
 HERE = Path(__file__).parent
 COOKIE = "fha_session"
@@ -105,6 +105,8 @@ def create_app(config: settings.Settings | None = None) -> FastAPI:
 
     @app.post("/signin")
     def signin(request: Request, username: str = Form(...), password: str = Form(...)):
+        if not limits.SIGN_IN.allow(request.client.host if request.client else "unknown"):
+            return Response("Too many sign-in attempts from this address. Wait a minute and try again.", status_code=429)
         with db.connect(config) as conn:
             token = auth.sign_in(conn, username, password)
             auth.audit(conn, username.strip().lower(), "sign in" if token else "sign in failed")
@@ -133,13 +135,15 @@ def create_app(config: settings.Settings | None = None) -> FastAPI:
             user = signed_in(request, conn)
             if not user:
                 return to_signin()
-            context = {"user": user, "q": q.strip(), "names": names, "ai": ai, "problem": "", "head": [], "sections": []}
+            context = {"user": user, "q": q.strip(), "names": names, "ai": ai, "problem": "", "head": [], "sections": [], "ai_note": ""}
             if context["q"]:
                 job_no, problem = answer.find_job(conn, context["q"])
                 if job_no is None:
                     context["problem"] = problem
                 else:
                     result = answer.build(conn, job_no, config.as_of_date, config.exports_dir, config.company_dir / "procedures")
+                    if ai and not limits.AI_CALLS.allow(str(user["id"])):
+                        ai, context["ai_note"] = 0, limits.AI_NOTE
                     if ai:
                         from fha.cli import _cloud
                         from fha.shipments.pick import pick_cause
@@ -202,7 +206,9 @@ def create_app(config: settings.Settings | None = None) -> FastAPI:
                 from fha.privacy.mask import Masker
 
                 question = Masker(PostgresVault(config.vault_key, conn), _vocabulary(config), learn=False).mask(context["q"][:500], "question").text
-                embedder, model = kb_tools(config, conn, bool(ai))
+                use_ai = bool(ai) and limits.AI_CALLS.allow(str(user["id"]))
+                context["ai_note"] = limits.AI_NOTE if ai and not use_ai else ""
+                embedder, model = kb_tools(config, conn, use_ai)
                 context["result"] = answer(conn, question, embedder, model, config.llm_model)
                 auth.audit(conn, user["username"], "knowledge question", "question", "", {"question": question, "found": context["result"].found})
         return templates.TemplateResponse(request, "kb.html", context)

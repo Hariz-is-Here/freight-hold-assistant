@@ -7,6 +7,8 @@ from fha.privacy.mask import Masker
 from fha.privacy.vault import Vault
 
 JOIN_MINUTES = 10
+MAX_AGENT_RUNS = 3
+BUSY_REASON = "the customer kept writing and the agent already drafted 3 times on this ticket, so a person should read the messages"
 OPEN = ("New", "Pending review", "Manual reply needed")
 
 
@@ -57,7 +59,14 @@ def file_messages(conn) -> int:
         ).fetchone()
         if open_ticket:
             ticket_id = open_ticket["id"]
-            conn.execute("update tickets set status = 'New', party_id = %s, updated_at = now(), locked_until = null where id = %s", (party, ticket_id))
+            conn.execute(
+                """update tickets set party_id = %s, updated_at = now(), locked_until = null,
+                          status = case when agent_runs >= %s then 'Manual reply needed' else 'New' end,
+                          manual_reason = case when agent_runs >= %s then %s else manual_reason end,
+                          draft = case when agent_runs >= %s then '' else draft end
+                   where id = %s""",
+                (party, MAX_AGENT_RUNS, MAX_AGENT_RUNS, BUSY_REASON, MAX_AGENT_RUNS, ticket_id),
+            )
         else:
             ticket_id = conn.execute(
                 "insert into tickets (chat_token, party_id, assigned_to) values (%s, %s, %s) returning id",

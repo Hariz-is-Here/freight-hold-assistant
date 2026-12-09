@@ -44,3 +44,14 @@ def test_report_text_is_split_into_sections():
     head, parts = sections("IM260001 import\nB/L X\n\nD&D\n  KMRU1 40: 7 days\n    no recorded cause: 2 days")
     assert head == ["IM260001 import", "B/L X"]
     assert parts == [("D&D", [(1, "KMRU1 40: 7 days"), (2, "no recorded cause: 2 days")])]
+
+
+def test_rate_limit_window():
+    from fha.web.limits import RateLimit
+
+    limit = RateLimit(2, 60)
+    assert limit.allow("a") and limit.allow("a") and not limit.allow("a")
+    assert limit.allow("b")
+    limit.hits["a"][0] -= 61
+    limit.hits["a"][1] -= 61
+    assert limit.allow("a")

@@ -39,19 +39,28 @@ class Chunk:
 
 
 class Embedder:
+    CHECK_SECONDS = 60
+    _checked: dict[tuple[str, str], tuple[float, bool]] = {}
+
     def __init__(self, url: str, model: str, timeout: float = 300):
         self.url, self.model, self.timeout = url.rstrip("/"), model, timeout
 
     def available(self) -> bool:
+        key = (self.url, self.model)
+        at, ok = Embedder._checked.get(key, (0.0, False))
+        if at and time.monotonic() - at < self.CHECK_SECONDS:
+            return ok
         try:
             names = [m["name"] for m in httpx.get(f"{self.url}/api/tags", timeout=10).json()["models"]]
+            ok = any(n == self.model or n.startswith(self.model + ":") for n in names)
         except (httpx.HTTPError, KeyError, ValueError):
-            return False
-        return any(n == self.model or n.startswith(self.model + ":") for n in names)
+            ok = False
+        Embedder._checked[key] = (time.monotonic(), ok)
+        return ok
 
-    def __call__(self, texts: list[str], tries: int = 3) -> list[list[float]]:
+    def __call__(self, texts: list[str], tries: int = 3, timeout: float | None = None) -> list[list[float]]:
         for attempt in range(1, tries + 1):
-            response = httpx.post(f"{self.url}/api/embed", json={"model": self.model, "input": texts}, timeout=self.timeout)
+            response = httpx.post(f"{self.url}/api/embed", json={"model": self.model, "input": texts}, timeout=timeout or self.timeout)
             if response.status_code == 200 or attempt == tries:
                 response.raise_for_status()
                 return response.json()["embeddings"]

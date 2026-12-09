@@ -1,5 +1,6 @@
 import argparse
 import sys
+from pathlib import Path
 
 from fha import settings
 
@@ -501,6 +502,13 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--model", default="")
     ask_cmd.set_defaults(func=cmd_ask)
     sub.add_parser("kb-embed", help="add local embeddings to indexed chunks that have none").set_defaults(func=cmd_kb_embed)
+    load_cmd = sub.add_parser("load-test", help="many staff and customers at once, then the model switched off (needs web, worker and simulator running)")
+    load_cmd.add_argument("--users", type=int, default=20)
+    load_cmd.add_argument("--rounds", type=int, default=5)
+    load_cmd.add_argument("--chats", type=int, default=30)
+    load_cmd.add_argument("--username", default="test.ops")
+    load_cmd.add_argument("--accounts", default=str(settings.PROJECT_DIR / "work" / "dev_accounts.txt"), help="file of 'username password' lines for test accounts")
+    load_cmd.set_defaults(func=cmd_load_test)
     sub.add_parser("eval-sheets", help="write labelling sheets for the test jobs to work/eval/sheets").set_defaults(func=cmd_eval_sheets)
     eval_cmd = sub.add_parser("eval", help="run the test jobs and my own customer messages against each model")
     eval_cmd.add_argument("--label", default="before", help="folder name under eval/results, such as before or after")
@@ -577,6 +585,54 @@ def cmd_eval(args) -> int:
     report = run.report_md(summaries, args.label, jobs, cases, labelled)
     (out_dir / "summary.md").write_text(report, encoding="utf-8")
     print(report)
+    return 0
+
+
+def cmd_load_test(args) -> int:
+    import csv
+    import json
+    from datetime import date
+
+    from fha import db
+    from fha.evaluation import load
+    from fha.privacy.guard import Guard
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    config = settings.load()
+    accounts = dict(line.split() for line in Path(args.accounts).read_text(encoding="utf-8").strip().splitlines())
+    password = accounts[args.username]
+    with (settings.PROJECT_DIR / "eval" / "split.csv").open(encoding="utf-8", newline="") as f:
+        build_jobs = [r["job_no"] for r in csv.DictReader(f) if r["split"] == "build"]
+    with (settings.PROJECT_DIR / "eval" / "questions" / "kb_questions.csv").open(encoding="utf-8", newline="") as f:
+        questions = [r["question"] for r in csv.DictReader(f)]
+    base = config.app_base_url.rstrip("/")
+    sim = config.telegram_api_base.rstrip("/")
+    results = {"when": date.today().strftime("%d/%m/%Y"), "rounds": args.rounds}
+    results["web"] = load.web_load(base, args.username, password, build_jobs, questions, args.users, args.rounds)
+    results["limits"] = load.ai_limit(base, args.username, password, questions[0])
+    with db.connect(config) as conn:
+        vault = PostgresVault(config.vault_key, conn)
+        owners = {r["job_no"]: r["customer"].removeprefix("[PARTY_").removesuffix("]") for r in conn.execute("select job_no, customer from jobs where job_no = any(%s)", (build_jobs,))}
+        picked = build_jobs[:4]
+        tokens = []
+        try:
+            results["burst"] = load.telegram_burst(conn, vault, sim, [(owners[j], j) for j in picked[:3]], args.chats, 3)
+            tokens += results["burst"].pop("tokens")
+            results["flood"] = load.flood(conn, vault, sim, owners[picked[3]], picked[3])
+            tokens.append(results["flood"].pop("token"))
+        finally:
+            load.clean_up(conn, tokens)
+        user = conn.execute("select id, role from staff where username = %s", (args.username,)).fetchone()
+        guard = Guard(Masker(vault, _vocabulary(config), learn=False))
+        results["degraded"] = load.degraded(conn, config, guard, dict(user), picked[0], owners[picked[0]], questions[0])
+        results["cache"] = load.cached(conn, config, _cloud(config, conn), dict(user), questions[1])
+        conn.execute("delete from sessions where staff_id = %s", (user["id"],))
+        conn.commit()
+    out = settings.PROJECT_DIR / "eval" / "load_test.md"
+    out.write_text(load.report(results), encoding="utf-8")
+    (config.work_dir / "load_test.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
+    print(out.read_text(encoding="utf-8"))
     return 0
 
 

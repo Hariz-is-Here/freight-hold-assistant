@@ -26,6 +26,9 @@ RUN_LOG = PROJECT_DIR / "logs" / "runs.jsonl"
 PROMPTS = PROJECT_DIR / "prompts"
 
 _slots = threading.BoundedSemaphore(MAX_AT_ONCE)
+SKIP_SECONDS = 60
+OUTAGE = (openai.APIConnectionError, openai.InternalServerError, openai.RateLimitError)
+_down_until = 0.0
 _log_lock = threading.Lock()
 
 
@@ -70,6 +73,11 @@ def _error_text(error: Exception) -> str:
     if isinstance(error, openai.APIStatusError):
         return f"the AI service returned an error ({error.status_code})"
     return "the AI service failed"
+
+
+def mark_down(seconds: float = SKIP_SECONDS) -> None:
+    global _down_until
+    _down_until = time.monotonic() + seconds
 
 
 def log_run(entry: dict, path: Path = RUN_LOG) -> None:
@@ -120,6 +128,9 @@ class CloudModel:
             if hit:
                 log_run({**base, "outcome": "cache", "input_tokens": 0, "output_tokens": 0, "cost_usd": "0"})
                 return Reply(hit["output"], model, hit["input_tokens"], hit["output_tokens"], cached=True)
+        if time.monotonic() < _down_until:
+            log_run({**base, "outcome": "skipped", "error": "AI service down a moment ago"})
+            return Reply(None, model, error=f"the AI service failed a moment ago, so it is skipped for up to {SKIP_SECONDS} seconds")
         try:
             self.guard.check(instructions + "\n" + user_input)
         except EgressBlocked as blocked:
@@ -139,6 +150,8 @@ class CloudModel:
                     **options,
                 )
         except openai.OpenAIError as error:
+            if isinstance(error, OUTAGE):
+                mark_down()
             reply = Reply(None, model, seconds=time.perf_counter() - start, error=_error_text(error))
             log_run({**base, "outcome": "error", "error": reply.error, "seconds": round(reply.seconds, 2)})
             return reply

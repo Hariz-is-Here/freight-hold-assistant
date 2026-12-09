@@ -1,5 +1,8 @@
 import re
+import threading
 from dataclasses import dataclass, field
+
+import httpx
 
 from fha.knowledge.build import Embedder, vector_text
 from fha.llm import CloudModel
@@ -14,6 +17,10 @@ CANDIDATES = 20
 SIMILARITY_SURE = 0.58
 SIMILARITY_WITH_WORDS = 0.5
 COLUMNS = "c.id, c.source, c.doc_code, c.version, c.title, c.section, c.heading, c.page, c.file, c.case_info, c.text"
+
+QUERY_TIMEOUT, MAX_CACHED = 15, 500
+_VECTORS: dict[str, list[float]] = {}
+_vectors_lock = threading.Lock()
 
 
 @dataclass
@@ -109,10 +116,27 @@ def relevant(hit: Hit, needed_terms: int, hybrid: bool) -> bool:
     return hit.terms >= needed_terms
 
 
+def query_vector(embedder: Embedder, question: str) -> list[float]:
+    with _vectors_lock:
+        if question in _VECTORS:
+            return _VECTORS[question]
+    vector = embedder([question], tries=1, timeout=QUERY_TIMEOUT)[0]
+    with _vectors_lock:
+        if len(_VECTORS) >= MAX_CACHED:
+            _VECTORS.pop(next(iter(_VECTORS)))
+        _VECTORS[question] = vector
+    return vector
+
+
 def search(conn, question: str, source: str, embedder: Embedder | None, limit: int, keyword_only: bool = False) -> list[Hit]:
     keyword = keyword_search(conn, question, source)
     hybrid = embedder is not None and not keyword_only
-    vector = vector_search(conn, embedder([question])[0], source) if hybrid else []
+    vector = []
+    if hybrid:
+        try:
+            vector = vector_search(conn, query_vector(embedder, question), source)
+        except httpx.HTTPError:
+            vector = []
     needed = min(2, question_terms(conn, question))
     return [h for h in merge(keyword, vector) if relevant(h, needed, hybrid)][:limit]
 

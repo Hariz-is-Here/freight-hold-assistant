@@ -4,6 +4,7 @@ from psycopg.types.json import Jsonb
 
 from fha import db
 from fha.desk.access import can_work_on, visible_sql
+from fha.web import limits
 from fha.desk.inbox import import_contacts, link
 from fha.privacy.mask import Masker
 from fha.privacy.vault import PostgresVault
@@ -237,8 +238,11 @@ def add_staff_tools(app: FastAPI, config, templates, current_user, to_signin, vo
                 return Response("The form expired. Reload the page and try again.", status_code=400)
             vault = PostgresVault(config.vault_key, conn)
             question = Masker(vault, vocabulary, learn=False).mask(q.strip()[:500], "staff question").text
-            embedder, model = kb_tools(config, conn, True)
+            use_ai = limits.AI_CALLS.allow(str(user["id"]))
+            embedder, model = kb_tools(config, conn, use_ai)
             result = ask(conn, user, question, model, config.llm_model, embedder, config.review_reminder_minutes) if question else None
+            if result and not use_ai:
+                result.text = limits.AI_NOTE + " " + result.text
             if result and names:
                 result.text = vault.reveal(result.text)
             auth.audit(conn, user["username"], "assistant question", "question", "", {"question": question, "names shown": bool(names)})

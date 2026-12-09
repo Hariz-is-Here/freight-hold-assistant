@@ -6,6 +6,7 @@
   <label class="check"><input type="checkbox" name="ai" value="1" {% if ai or not q %}checked{% endif %}> AI answer</label>
   <button type="submit">Ask</button>
 </form>
+{% if ai_note %}<p class="sub">{{ ai_note }}</p>{% endif %}
 {% if result %}
 <section class="card">
   <p class="title">{{ result.text }}</p>

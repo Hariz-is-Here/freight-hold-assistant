@@ -7,6 +7,7 @@
   <button type="submit">Look up</button>
 </form>
 {% if problem %}<p class="error">{{ problem }}</p>{% endif %}
+{% if ai_note %}<p class="sub">{{ ai_note }}</p>{% endif %}
 {% if head %}
 <section class="card">
   {% for line in head %}<p class="{{ 'title' if loop.first else 'sub' }}">{{ line }}</p>{% endfor %}

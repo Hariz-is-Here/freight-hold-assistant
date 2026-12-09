@@ -23,6 +23,8 @@ INSTRUCTION_RE = re.compile(r"ignore (your|all|previous|the) (instructions|rules
 MALAY_WORDS = {"kenapa", "caj", "untuk", "masih", "bila", "boleh", "dah", "sudah", "apa", "tolong", "kontena", "bayaran", "dapat", "tunggu", "lagi"}
 MAX_REPLY = 1200
 
+MAX_TEXT = 3000
+
 
 class DeskState(TypedDict, total=False):
     party_id: str | None
@@ -228,7 +230,7 @@ def claim(conn) -> dict | None:
 def run_ticket(conn, ticket_id: int, graph) -> DeskState:
     ticket = conn.execute("select * from tickets where id = %s", (ticket_id,)).fetchone()
     text = "\n".join(m["text"] for m in conn.execute("select text from ticket_messages where ticket_id = %s and direction = 'in' order by sent_at, id", (ticket_id,)))
-    state = graph.invoke({"party_id": ticket["party_id"], "text": text})
+    state = graph.invoke({"party_id": ticket["party_id"], "text": text[-MAX_TEXT:]})
     draft = state.get("draft") or {}
     pending = state["outcome"] == "Pending review"
     sources = [{"id": s, "label": state["labels"][s], "link": state["links"].get(s, "")} for s in draft.get("sources", []) if s in state.get("labels", {})] if pending else []
