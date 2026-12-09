@@ -87,7 +87,7 @@ def render_text(a: Answer) -> str:
     if a.mismatches:
         out.append("DOCUMENT CHECK")
         for m in a.mismatches:
-            seen = "; ".join(f"{s['kind']} {s['value']}" for s in m["seen"])
+            seen = "; ".join(f"{s['kind']} {s['value']} [{s['file']}]" for s in m["seen"])
             out.append(f"  {'cosmetic' if m['cosmetic'] else 'MISMATCH'} {m['field']}: {seen} ({m['note']})")
         out.append("")
     if a.conflicts:
