@@ -85,8 +85,9 @@ def check_pick(data: dict, text: str, ids: dict[str, str]) -> list[str]:
         own = [i for i in cited if ids.get(i) == data["cause"]]
         if not own:
             problems.append("cites no evidence for the cause it picked")
-    for number in NUMBER.findall(data["explanation"]):
-        if number not in text and not re.fullmatch(r"E?\d", number):
+    words = re.sub(r"\bE\d+\b", " ", data["explanation"])
+    for number in NUMBER.findall(words):
+        if not re.search(rf"(?<![\d.,/]){re.escape(number)}(?![\d])", text):
             problems.append(f"writes {number}, which is not in the facts")
     return problems
 
