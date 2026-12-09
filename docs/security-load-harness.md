@@ -52,7 +52,7 @@ The evaluation includes a hidden instruction, a chat pretending to be customs an
 ### Files
 
 - Source PDFs, emails and scans are only read by the ingestion scripts, never opened in the browser directly.
-- Staff open documents through `/doc/<name>` and `/kb/<name>`. The name has to be a plain file name from a fixed pattern, with no folders, so `..\` tricks get 404. Pages that are ID card copies are cut out before the PDF is sent. Procedures and cases are served from redacted copies.
+- Staff open documents through `/doc/<name>` and `/kb/<name>`. The name has to be a plain file name from a fixed pattern, with no folders, so `..\` tricks get 404. Pages that are ID card copies are blacked out whole before the PDF is sent. Procedures and cases are served from redacted copies.
 - No page accepts uploads.
 
 ### Audit log
