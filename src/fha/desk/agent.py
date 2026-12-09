@@ -7,6 +7,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 from psycopg.types.json import Jsonb
 
+from fha import tracing
 from fha.knowledge.search import search
 from fha.llm import CloudModel
 from fha.shipments import answer
@@ -230,7 +231,10 @@ def claim(conn) -> dict | None:
 def run_ticket(conn, ticket_id: int, graph) -> DeskState:
     ticket = conn.execute("select * from tickets where id = %s", (ticket_id,)).fetchone()
     text = "\n".join(m["text"] for m in conn.execute("select text from ticket_messages where ticket_id = %s and direction = 'in' order by sent_at, id", (ticket_id,)))
-    state = graph.invoke({"party_id": ticket["party_id"], "text": text[-MAX_TEXT:]})
+    with tracing.observe("desk ticket", as_type="agent", metadata={"ticket": ticket_id}) as span:
+        state = graph.invoke({"party_id": ticket["party_id"], "text": text[-MAX_TEXT:]}, config=tracing.graph_config())
+        if span is not None:
+            span.update(output={"outcome": state.get("outcome"), "reason": state.get("reason", "")})
     draft = state.get("draft") or {}
     pending = state["outcome"] == "Pending review"
     sources = [{"id": s, "label": state["labels"][s], "link": state["links"].get(s, "")} for s in draft.get("sources", []) if s in state.get("labels", {})] if pending else []

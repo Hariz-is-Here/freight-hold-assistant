@@ -11,6 +11,7 @@ import openai
 from openai import OpenAI
 from psycopg.types.json import Jsonb
 
+from fha import tracing
 from fha.privacy.guard import EgressBlocked, Guard
 from fha.settings import PROJECT_DIR
 
@@ -119,6 +120,23 @@ class CloudModel:
         )
 
     def ask(self, task: str, model: str, prompt_name: str, user_input: str, schema: dict, use_cache: bool = True) -> Reply:
+        version = prompt(prompt_name)[1]
+        with tracing.observe(task, as_type="generation", model=model, version=version, input=user_input) as generation:
+            reply = self._ask(task, model, prompt_name, user_input, schema, use_cache)
+            if generation is not None:
+                cost = Decimal(0) if reply.cached else cost_usd(reply.model, reply.input_tokens or 0, reply.output_tokens or 0)
+                generation.update(
+                    output=reply.data,
+                    model=reply.model,
+                    usage_details={"input": reply.input_tokens or 0, "output": reply.output_tokens or 0},
+                    cost_details={"total": float(cost)} if cost is not None else None,
+                    metadata={"cached": reply.cached, "seconds": round(reply.seconds or 0, 2)},
+                    level="ERROR" if reply.error else "DEFAULT",
+                    status_message=reply.error,
+                )
+        return reply
+
+    def _ask(self, task: str, model: str, prompt_name: str, user_input: str, schema: dict, use_cache: bool = True) -> Reply:
         instructions, prompt_version = prompt(prompt_name)
         input_hash = hashlib.sha256(user_input.encode("utf-8")).hexdigest()[:16]
         base = {"task": task, "prompt_version": prompt_version, "model_asked": model, "input_sha256": input_hash}

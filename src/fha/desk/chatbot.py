@@ -4,6 +4,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from fha import tracing
 from fha.desk.access import visible_sql
 from fha.knowledge.search import PERSONAL_TOKEN, Hit, search
 from fha.llm import CloudModel
@@ -190,4 +191,5 @@ def build_graph(conn, user: dict, model: CloudModel | None, model_name: str, emb
 
 
 def ask(conn, user: dict, question: str, model, model_name: str, embedder, reminder_minutes: int) -> ChatAnswer:
-    return build_graph(conn, user, model, model_name, embedder, reminder_minutes).invoke({"question": question})["answer"]
+    with tracing.observe("assistant question", as_type="agent", metadata={"role": user["role"]}):
+        return build_graph(conn, user, model, model_name, embedder, reminder_minutes).invoke({"question": question}, config=tracing.graph_config())["answer"]

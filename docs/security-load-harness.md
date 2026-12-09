@@ -144,3 +144,11 @@ Every model call is written to `logs/runs.jsonl`:
 - tokens in and out, cost, seconds
 
 Tickets keep the agent's outcome and reason in `ticket_changes`. That's enough to trace any answer back to the prompt version and model that made it.
+
+The same calls also go to a self-hosted Langfuse on this PC (`src/fha/tracing.py`), so they can be read in a browser instead of a JSON file:
+
+- Each customer ticket the agent works on and each assistant question is one trace. Every LangGraph step is a span inside it (`check_link`, `understand`, `resolve`, `gather`, `draft`, `check`), with the model calls nested under the step that made them.
+- Each model call records the prompt version, tokens, cost, seconds, whether it came from the cache, and errors.
+- Traces hold the same masked text the cloud model sees, nothing more, and Langfuse runs locally, so nothing extra leaves the PC.
+- Tracing is on when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set. `TRACING=off` switches it off, and the tests always run with it off.
+- If Langfuse is down, the app carries on. The SDK sends traces in the background and drops them if it can't.

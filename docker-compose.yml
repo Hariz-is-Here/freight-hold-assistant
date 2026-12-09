@@ -9,6 +9,7 @@ x-app: &app
     WORK_DIR: /work
     DATABASE_URL: postgresql://fha:${POSTGRES_PASSWORD}@db:5432/fha
     LOCAL_LLM_URL: http://host.docker.internal:11434
+    LANGFUSE_BASE_URL: ${DOCKER_LANGFUSE_BASE_URL:-http://host.docker.internal:3000}
   volumes:
     - ${DATA_DIR:-../Capstone2}:/data:ro
     - ./work:/work
