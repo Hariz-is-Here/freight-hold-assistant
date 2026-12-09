@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Assistant - Freight hold assistant{% endblock %}
+{% block content %}
+<form method="post" action="/chat" class="search">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <input name="q" value="{{ q }}" placeholder="Ask about procedures, past cases or your tickets" maxlength="500" required autofocus>
+  <label class="check"><input type="checkbox" name="names" value="1" {% if names %}checked{% endif %}> Real names</label>
+  <button type="submit">Ask</button>
+</form>
+<p class="sub">Read only. It answers from the current procedures, closed cases and the tickets your role can see. It can't approve or send anything.</p>
+{% if answer %}
+<section class="card">
+  <p>{{ answer.text }}</p>
+  <p class="sub">Answer by {{ answer.how }}.</p>
+  {% if answer.sources %}
+  <ul>{% for s in answer.sources %}<li><a href="{{ s.link }}" {% if s.link.startswith('/kb/') %}target="_blank" rel="noopener"{% endif %}>{{ s.label }}</a></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

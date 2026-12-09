@@ -1,7 +1,7 @@
 from fha.desk import agent
 from fha.desk.agent import Tools, build_graph, check_draft, references, rules_understanding
 from fha.desk.outbox import why_blocked
-from fha.web.desk_routes import can_work_on
+from fha.desk.access import can_work_on
 
 
 class Rows:

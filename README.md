@@ -38,3 +38,9 @@ What staff see:
 - On a ticket you can edit the draft and approve it, or reject it with a reason. Edits are kept as before and after, with your name and the time.
 - The sender checks again that the chat is still linked to the shipment's customer before it sends. If the send fails halfway, the reply stays as "sending" for a supervisor to check and is never resent by itself.
 - A ticket waiting for review longer than `REVIEW_REMINDER_MINUTES` (120 by default) gets one reminder email to its reviewer and the supervisors. The email only has a link, no customer details. Because the "sent" mark is in the database, a restart doesn't send it again.
+
+## Assistant and supervisor view
+
+The Assistant page answers questions about the current procedures, the closed cases and the tickets you're allowed to see, with a link for each source. It only reads. It can't approve, edit or send anything, and if you ask it to it says so. The ticket list it gets is filtered by your role in the database before the model sees a row, so an ops exec only hears about their own and unassigned tickets, and an admin about none.
+
+Supervisors get a Supervisor page: tickets by status, response times (message to reply sent, message to draft, draft to approval), overdue reviews, replies stuck in "sending", what customers ask about, the common causes on the shipments they asked about, why tickets went to a person, and the latest approvals and rejections.

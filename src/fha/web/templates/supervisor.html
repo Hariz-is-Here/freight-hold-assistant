@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Supervisor - Freight hold assistant{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Supervisor view</h1>
+  <p class="sub">{% for s in statuses %}{{ s.status }}: {{ s.n }}{% if not loop.last %} &middot; {% endif %}{% else %}No tickets yet.{% endfor %}</p>
+</section>
+<section class="card">
+  <h2>Response times (replies sent: {{ times.n }})</h2>
+  {% if times.n %}
+  <ul>
+    <li>Message to reply sent: median {{ times.sent_median }} minutes, 90% within {{ times.sent_p90 }} minutes</li>
+    <li>Message to draft ready: median {{ times.draft_median }} minutes</li>
+    <li>Draft ready to approved (staff review): median {{ times.review_median }} minutes</li>
+  </ul>
+  {% else %}<p>No replies sent yet.</p>{% endif %}
+</section>
+{% if overdue or stuck %}
+<section class="card warn">
+  <h2>Needs attention</h2>
+  <ul>
+  {% for o in overdue %}<li><a href="/tickets/{{ o.id }}">Ticket {{ o.id }}</a> {{ o.job_no or '' }} has waited {{ o.waited }} minutes for review (over {{ minutes }}), with {{ o.username or 'nobody' }}</li>{% endfor %}
+  {% for s in stuck %}<li><a href="/tickets/{{ s.ticket_id }}">Ticket {{ s.ticket_id }}</a> reply is {{ s.status }}: {{ s.error or 'no error recorded' }}. Check Telegram before doing anything, it is never resent by itself.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+<section class="card">
+  <h2>What customers ask about</h2>
+  <ul>{% for i in intents %}<li>{{ i.intent }}: {{ i.n }}</li>{% endfor %}</ul>
+  <h2>Common causes on the shipments they asked about</h2>
+  <ul>{% for c in causes %}<li>{{ c.cause }}: {{ c.jobs }} shipments</li>{% else %}<li>None found yet.</li>{% endfor %}</ul>
+  <h2>Why tickets went to a person</h2>
+  <ul>{% for h in handovers %}<li>{{ h.reason }}: {{ h.n }}</li>{% else %}<li>None.</li>{% endfor %}</ul>
+</section>
+<section class="card">
+  <h2>Recent decisions</h2>
+  <table>
+    {% for d in decisions %}
+    <tr><td>{{ d.at.strftime('%d/%m %H:%M') }}</td><td><a href="/tickets/{{ d.ticket_id }}">Ticket {{ d.ticket_id }}</a></td><td>{{ d.action }} by {{ d.actor }}{% if d.edited %} (edited first){% endif %}{% if d.reason %}: {{ d.reason }}{% endif %}</td></tr>
+    {% else %}<tr><td>No decisions yet.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

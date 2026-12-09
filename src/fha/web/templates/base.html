@@ -12,7 +12,8 @@
   <a class="brand" href="/lookup">Freight hold assistant</a>
   {% if user %}
   <nav>
-    <a href="/lookup">Shipments</a> <a href="/kb">Procedures and cases</a>
+    <a href="/lookup">Shipments</a> <a href="/kb">Procedures and cases</a> <a href="/chat">Assistant</a>
+    {% if user.role == 'supervisor' %}<a href="/supervisor">Supervisor</a>{% endif %}
     {% if user.role in ('ops', 'supervisor') %}<a href="/tickets">Tickets</a> <a href="/tickets?status=Pending+review" class="waiting">Drafts waiting: <span id="waiting">...</span></a>{% endif %}
     {% if user.role == 'admin' %}<a href="/admin/chats">Chat links</a>{% endif %}
   </nav>

@@ -224,5 +224,9 @@ def create_app(config: settings.Settings | None = None) -> FastAPI:
     from fha.cli import _vocabulary
     from fha.web.desk_routes import add_desk_routes
 
+    from fha.cli import kb_tools
+    from fha.web.desk_routes import add_staff_tools
+
     add_desk_routes(app, config, templates, signed_in, to_signin, _vocabulary(config))
+    add_staff_tools(app, config, templates, signed_in, to_signin, _vocabulary(config), kb_tools)
     return app

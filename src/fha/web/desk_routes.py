@@ -3,6 +3,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from psycopg.types.json import Jsonb
 
 from fha import db
+from fha.desk.access import can_work_on, visible_sql
 from fha.desk.inbox import import_contacts, link
 from fha.privacy.mask import Masker
 from fha.privacy.vault import PostgresVault
@@ -10,20 +11,6 @@ from fha.web import auth
 
 ACTIVE = ("New", "Pending review", "Manual reply needed", "Approved")
 MAX_REPLY = 4000
-
-
-def can_work_on(user: dict, ticket: dict) -> bool:
-    if user["role"] == "supervisor":
-        return True
-    return user["role"] == "ops" and ticket["assigned_to"] in (None, user["id"])
-
-
-def visible_sql(user: dict) -> tuple[str, tuple]:
-    if user["role"] == "supervisor":
-        return "true", ()
-    if user["role"] == "ops":
-        return "(t.assigned_to is null or t.assigned_to = %s)", (user["id"],)
-    return "false", ()
 
 
 def add_desk_routes(app: FastAPI, config, templates, current_user, to_signin, vocabulary) -> None:
@@ -227,3 +214,88 @@ def add_desk_routes(app: FastAPI, config, templates, current_user, to_signin, vo
             auth.audit(conn, user["username"], "chat links imported", "telegram_contacts", "", {"linked": count})
             return ""
         return admin_action(request, csrf, handler)
+
+
+def add_staff_tools(app: FastAPI, config, templates, current_user, to_signin, vocabulary, kb_tools) -> None:
+    @app.get("/chat", response_class=HTMLResponse)
+    def chat_page(request: Request):
+        with db.connect(config) as conn:
+            user = current_user(request, conn)
+            if not user:
+                return to_signin()
+        return templates.TemplateResponse(request, "chat.html", {"user": user, "q": "", "answer": None})
+
+    @app.post("/chat", response_class=HTMLResponse)
+    def chat(request: Request, csrf: str = Form(""), q: str = Form(""), names: str = Form("")):
+        from fha.desk.chatbot import ask
+
+        with db.connect(config) as conn:
+            user = current_user(request, conn)
+            if not user:
+                return to_signin()
+            if csrf != user["csrf"]:
+                return Response("The form expired. Reload the page and try again.", status_code=400)
+            vault = PostgresVault(config.vault_key, conn)
+            question = Masker(vault, vocabulary, learn=False).mask(q.strip()[:500], "staff question").text
+            embedder, model = kb_tools(config, conn, True)
+            result = ask(conn, user, question, model, config.llm_model, embedder, config.review_reminder_minutes) if question else None
+            if result and names:
+                result.text = vault.reveal(result.text)
+            auth.audit(conn, user["username"], "assistant question", "question", "", {"question": question, "names shown": bool(names)})
+        return templates.TemplateResponse(request, "chat.html", {"user": user, "q": q.strip(), "answer": result, "names": names})
+
+    @app.get("/supervisor", response_class=HTMLResponse)
+    def supervisor(request: Request):
+        with db.connect(config) as conn:
+            user = current_user(request, conn)
+            if not user:
+                return to_signin()
+            if user["role"] != "supervisor":
+                return Response("Only supervisors see this page.", status_code=403)
+            minutes = config.review_reminder_minutes
+            statuses = conn.execute("select status, count(*) as n from tickets group by status order by n desc").fetchall()
+            times = conn.execute(
+                """with t as (
+                       select extract(epoch from o.sent_at - t.created_at) / 60 as to_sent,
+                              extract(epoch from t.drafted_at - t.created_at) / 60 as to_draft,
+                              extract(epoch from (select min(c.at) from ticket_changes c where c.ticket_id = t.id and c.action = 'approved') - t.drafted_at) / 60 as review
+                       from tickets t join outbox o on o.ticket_id = t.id where o.status = 'sent')
+                   select count(*) as n,
+                          round(percentile_cont(0.5) within group (order by to_sent)::numeric, 1) as sent_median,
+                          round(percentile_cont(0.9) within group (order by to_sent)::numeric, 1) as sent_p90,
+                          round(percentile_cont(0.5) within group (order by to_draft)::numeric, 1) as draft_median,
+                          round(percentile_cont(0.5) within group (order by review)::numeric, 1) as review_median
+                   from t"""
+            ).fetchone()
+            intents = conn.execute("select coalesce(nullif(intent, ''), 'not read') as intent, count(*) as n from tickets group by 1 order by n desc").fetchall()
+            handovers = conn.execute(
+                """select case when manual_reason ilike '%%not linked%%' then 'chat not linked'
+                               when manual_reason ilike '%%instructions%%' then 'message tried to instruct the system'
+                               when manual_reason ilike '%%not a shipment of this customer%%' then 'reference not this customer''s'
+                               when manual_reason ilike '%%more than one shipment%%' then 'more than one shipment'
+                               when manual_reason ilike '%%failed the checks%%' then 'draft failed the checks'
+                               when manual_reason ilike '%%AI not%%' or manual_reason ilike '%%switched off%%' then 'AI not available'
+                               when manual_reason ilike 'sending stopped%%' then 'sending stopped by the link check'
+                               else 'agent: evidence not enough' end as reason, count(*) as n
+                   from tickets where manual_reason <> '' group by 1 order by n desc"""
+            ).fetchall()
+            causes = conn.execute(
+                """select e.cause, count(distinct e.job_no) as jobs from events e
+                   where e.cause <> '' and e.job_no in (select job_no from tickets where job_no is not null)
+                   group by e.cause order by jobs desc limit 10"""
+            ).fetchall()
+            overdue = conn.execute(
+                """select t.id, t.job_no, s.username, round(extract(epoch from now() - t.drafted_at) / 60) as waited from tickets t left join staff s on s.id = t.assigned_to
+                   where t.status = 'Pending review' and t.drafted_at < now() - make_interval(mins => %s) order by t.drafted_at""",
+                (minutes,),
+            ).fetchall()
+            decisions = conn.execute(
+                """select c.ticket_id, c.actor, c.action, c.reason, c.at,
+                          exists (select 1 from ticket_changes e where e.ticket_id = c.ticket_id and e.action = 'edited') as edited
+                   from ticket_changes c where c.action in ('approved', 'rejected') order by c.at desc limit 20"""
+            ).fetchall()
+            stuck = conn.execute("select ticket_id, status, error, created_at from outbox where status in ('sending', 'blocked') order by created_at").fetchall()
+        return templates.TemplateResponse(request, "supervisor.html", {
+            "user": user, "statuses": statuses, "times": times, "intents": intents, "handovers": handovers,
+            "causes": causes, "overdue": overdue, "decisions": decisions, "stuck": stuck, "minutes": minutes,
+        })
