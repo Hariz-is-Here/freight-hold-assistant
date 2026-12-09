@@ -187,4 +187,38 @@ def create_app(config: settings.Settings | None = None) -> FastAPI:
             auth.audit(conn, user["username"], "names shown" if names else "email opened", "email", name)
         return templates.TemplateResponse(request, "message.html", {"user": user, "name": name, "names": names, "sent": row["sent"], "subject": subject, "body": body})
 
+    @app.get("/kb", response_class=HTMLResponse)
+    def kb_page(request: Request, q: str = "", ai: int = 0):
+        if not request.cookies.get(COOKIE):
+            return to_signin()
+        with db.connect(config) as conn:
+            user = signed_in(request, conn)
+            if not user:
+                return to_signin()
+            context = {"user": user, "q": q.strip(), "ai": ai, "result": None}
+            if context["q"]:
+                from fha.cli import _vocabulary, kb_tools
+                from fha.knowledge.search import answer
+                from fha.privacy.mask import Masker
+
+                question = Masker(PostgresVault(config.vault_key, conn), _vocabulary(config), learn=False).mask(context["q"][:500], "question").text
+                embedder, model = kb_tools(config, conn, bool(ai))
+                context["result"] = answer(conn, question, embedder, model, config.llm_model)
+                auth.audit(conn, user["username"], "knowledge question", "question", "", {"question": question, "found": context["result"].found})
+        return templates.TemplateResponse(request, "kb.html", context)
+
+    @app.get("/kb/{name}")
+    def kb_file(request: Request, name: str):
+        if not request.cookies.get(COOKIE):
+            return to_signin()
+        path = config.work_dir / "kb" / name
+        with db.connect(config) as conn:
+            user = signed_in(request, conn)
+            if not user:
+                return to_signin()
+            if not safe_name(name) or not name.endswith(".pdf") or not path.is_file():
+                return Response("No such document", status_code=404)
+            auth.audit(conn, user["username"], "knowledge document opened", "document", name)
+        return Response(path.read_bytes(), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
+
     return app

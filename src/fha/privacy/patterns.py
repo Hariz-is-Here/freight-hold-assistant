@@ -90,7 +90,7 @@ def valid_ic(match: re.Match) -> bool:
 
 def looks_like_person(name: str, vocabulary: frozenset[str]) -> bool:
     words = [w for w in re.findall(r"[A-Za-z']+", name) if w.lower() not in ("bin", "binti", "bt", "b", "a", "l", "p", "al", "ap")]
-    if not words or len(words) > 6:
+    if not words or len(words) > 6 or re.search(r"[&\d]", name) or max(len(w) for w in words) < 2:
         return False
     if any(w.lower() in ORG_WORDS for w in words):
         return False

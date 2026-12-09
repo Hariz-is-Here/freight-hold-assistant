@@ -279,6 +279,126 @@ def cmd_web(args) -> int:
     return 0
 
 
+def cmd_kb_index(args) -> int:
+    from collections import Counter
+
+    from fha import db
+    from fha.knowledge import build
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    config = settings.load()
+    db.upgrade(config)
+    embedder = build.Embedder(config.local_llm_url, config.embedding_model)
+    if not embedder.available():
+        print(f"embedding model {config.embedding_model} not found in Ollama, so only keyword search will work. Run 'ollama pull {config.embedding_model}' and index again.")
+        embedder = None
+    out_dir = config.work_dir / "kb"
+    with db.connect(config) as conn:
+        from fha.privacy.guard import Guard
+
+        vault, words = PostgresVault(config.vault_key, conn), _vocabulary(config)
+        learner = Masker(vault, words, names=_local_names(config))
+        final = Masker(vault, words, learn=False)
+        found = build.sources(config.company_dir / "procedures", config.company_dir / "closed_cases")
+        chunks = build.build_chunks(found, learner, final, out_dir)
+        guard = Guard(final)
+        flagged = sum(1 for c in chunks if guard.findings(f"{c.title} {c.heading} {c.text}"))
+        build.store(conn, chunks)
+        embedded = build.embed_missing(conn, embedder) if embedder else 0
+        conn.commit()
+    kinds = Counter((c.source, c.current) for c in chunks)
+    print(f"procedure chunks: {kinds[('procedure', True)]} current, {kinds[('procedure', False)]} superseded (kept, never searched)")
+    print(f"closed case chunks: {kinds[('case', True)]} from {len({c.doc_code for c in chunks if c.source == 'case'})} cases")
+    print(f"embedded: {embedded}")
+    print(f"chunks the privacy guard would still block: {flagged}")
+    print(f"redacted copies for staff links: {out_dir}")
+    return 0
+
+
+def cmd_kb_embed(args) -> int:
+    from fha import db
+    from fha.knowledge import build
+
+    config = settings.load()
+    embedder = build.Embedder(config.local_llm_url, config.embedding_model)
+    if not embedder.available():
+        print(f"embedding model {config.embedding_model} not found in Ollama. Run 'ollama pull {config.embedding_model}' first.")
+        return 1
+    with db.connect(config) as conn:
+        count = build.embed_missing(conn, embedder)
+        conn.commit()
+    print(f"embedded: {count}")
+    return 0
+
+
+def kb_tools(config, conn, use_ai: bool):
+    from fha.knowledge.build import Embedder
+
+    embedder = Embedder(config.local_llm_url, config.embedding_model)
+    has_vectors = conn.execute("select exists (select 1 from kb_chunks where embedding is not null) as e").fetchone()["e"]
+    embedder = embedder if has_vectors and embedder.available() else None
+    return embedder, (_cloud(config, conn) if use_ai else None)
+
+
+def cmd_ask(args) -> int:
+    from fha import db
+    from fha.knowledge.search import answer
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    config = settings.load()
+    with db.connect(config) as conn:
+        question = Masker(PostgresVault(config.vault_key, conn), _vocabulary(config), learn=False).mask(args.question, "question").text
+        embedder, model = kb_tools(config, conn, not args.no_ai)
+        result = answer(conn, question, embedder, model, args.model or config.llm_model, args.keyword)
+        conn.commit()
+    print(f"({result.mode}, answer by {result.how})")
+    print(result.text)
+    for hit in result.cited:
+        print(f"  - {hit.citation}: {hit.heading} -> {hit.link}")
+    return 0
+
+
+def cmd_kb_compare(args) -> int:
+    import csv
+
+    from fha import db
+    from fha.knowledge.search import search
+
+    config = settings.load()
+    questions = list(csv.DictReader((settings.PROJECT_DIR / "eval" / "questions" / "kb_questions.csv").open(encoding="utf-8")))
+    rows, totals = [], {}
+    with db.connect(config) as conn:
+        embedder, _ = kb_tools(config, conn, False)
+        modes = [("keyword", True)] + ([("hybrid", False)] if embedder else [])
+        for q in questions:
+            expect = q["expect"].split()
+            row = [q["question"], q["expect"]]
+            for name, keyword_only in modes:
+                hits = search(conn, q["question"], "procedure", embedder, 3, keyword_only)
+                if expect == ["none"]:
+                    ok = not hits and not search(conn, q["question"], "case", embedder, 3, keyword_only)
+                    got = "nothing" if ok else (hits[0].citation if hits else "a case")
+                else:
+                    ok = any(h.doc_code == expect[0] and (len(expect) == 1 or h.section.startswith(expect[1])) for h in hits)
+                    totals[name + " document"] = totals.get(name + " document", 0) + any(h.doc_code == expect[0] for h in hits)
+                    got = hits[0].citation if hits else "nothing"
+                totals[name] = totals.get(name, 0) + ok
+                row += ["yes" if ok else "no", got]
+            rows.append(row)
+    header = ["question", "expected"] + [x for name, _ in modes for x in (f"{name} right", f"{name} top result")]
+    lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)] + ["| " + " | ".join(r) + " |" for r in rows]
+    real = sum(1 for q in questions if q["expect"] != "none")
+    summary = "; ".join(f"{name}: {totals[name]} of {len(rows)} right, right document in the top 3 for {totals.get(name + ' document', 0)} of {real}" for name, _ in modes)
+    out = settings.PROJECT_DIR / "eval" / "kb_compare.md"
+    intro = "Right means the expected procedure (and section, when given) is in the top 3, or nothing is returned when nothing should match."
+    out.write_text("\n\n".join(["# Procedure search: keyword versus hybrid", intro, summary, "\n".join(lines)]) + "\n", encoding="utf-8")
+    print(summary)
+    print(f"table written to {out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fha", description="Freight hold assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -328,6 +448,15 @@ def build_parser() -> argparse.ArgumentParser:
     staff_cmd.add_argument("--role", required=True, choices=["ops", "supervisor", "admin"])
     staff_cmd.add_argument("--name", default="", help="name shown on the pages")
     staff_cmd.set_defaults(func=cmd_add_staff)
+    sub.add_parser("kb-index", help="read, mask and index the procedures and closed cases").set_defaults(func=cmd_kb_index)
+    ask_cmd = sub.add_parser("ask", help="ask the procedures and closed cases a question")
+    ask_cmd.add_argument("question")
+    ask_cmd.add_argument("--no-ai", action="store_true", help="only show the matching sections")
+    ask_cmd.add_argument("--keyword", action="store_true", help="plain keyword search, for comparison")
+    ask_cmd.add_argument("--model", default="")
+    ask_cmd.set_defaults(func=cmd_ask)
+    sub.add_parser("kb-embed", help="add local embeddings to indexed chunks that have none").set_defaults(func=cmd_kb_embed)
+    sub.add_parser("kb-compare", help="compare keyword and hybrid search on eval/questions/kb_questions.csv").set_defaults(func=cmd_kb_compare)
     web_cmd = sub.add_parser("web", help="run the staff web app")
     web_cmd.add_argument("--host", default="127.0.0.1")
     web_cmd.add_argument("--port", type=int, default=8090)

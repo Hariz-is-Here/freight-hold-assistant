@@ -216,7 +216,7 @@ class Masker:
         except NamesUnavailable:
             return self._strict(result)
         added = False
-        joined = "\n".join(lines)
+        joined = TOKEN_RE.sub(" ", "\n".join(lines))
         for name in dict.fromkeys(found):
             if name in joined and not TOKEN_RE.search(name) and p.looks_like_person(name, self.vocabulary):
                 self.vault.add("PERSON", name, f"local model, {origin}")

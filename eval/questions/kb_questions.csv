@@ -1,0 +1,30 @@
+question,expect
+"Customs queried the HS code on an import, what do we do?",SOP-IMP-01 3
+Who pays the storage when customs disputes the declared value?,SOP-IMP-02 5
+"Kastam nak periksa kontena, apa langkah kita?",SOP-IMP-03 3
+"The import permit is still pending from the agency, what should ops do?",SOP-IMP-04 3
+Duty not paid yet and the container is sitting at the port,SOP-IMP-05
+Shipping line won't release the delivery order because freight is unpaid,SOP-IMP-06
+Gross weight on the B/L is different from the packing list,SOP-IMP-07
+What do we tell the customer when the vessel is delayed?,SOP-IMP-08 7
+"Port congestion, the container is stuck at the terminal",SOP-IMP-08 4
+Consignee's warehouse is full and can't take the container,SOP-IMP-09 3
+No lorry available to collect the container,SOP-IMP-09 4
+Customer sent the invoice after the vessel cut-off,SOP-EXP-01 3
+VGM was not submitted before cut-off,SOP-EXP-01 4
+K2 export declaration got a query from customs,SOP-EXP-02 3
+The carrier rolled our cargo to the next vessel,SOP-EXP-03 3
+No empty container available for the export booking,SOP-EXP-03 4
+How many free days does the carrier give for a 40 foot container?,TAR-01 2
+What is the daily demurrage rate after free time ends?,TAR-01 3
+How do we split D&D days when two holds overlap?,POL-01 2
+Can we waive demurrage for a customer?,POL-01 4
+"Someone on Telegram asks about a shipment, how do we confirm it's really the customer?",POL-02 1
+What must staff never say in a reply to a customer?,POL-02 3
+Which documents are needed to clear a normal import?,GDE-01 1
+Do steel bars need a licence to import?,GDE-01 2
+Bila boleh dapat DO? Bayaran freight dah buat,SOP-IMP-06
+How do I apply for annual leave?,none
+What is the company policy on overtime pay?,none
+Can you recommend a good restaurant in Klang?,none
+How do I reset my email password?,none

@@ -186,3 +186,12 @@ def test_dates_and_times_are_not_long_numbers():
     text = "Sent: 2026-06-14 09:18 and 14-06-2026 0918hrs"
     assert masker.mask(text, noisy=True).text == text
     assert Guard(masker).findings(text) == {}
+
+
+def test_trade_terms_are_not_learned_as_names():
+    from fha.privacy.patterns import looks_like_person
+
+    assert not looks_like_person("D&D", VOCAB)
+    assert not looks_like_person("K1", VOCAB)
+    assert not looks_like_person("PERSON_0068", VOCAB)
+    assert looks_like_person("Sampel Kenari", VOCAB)
