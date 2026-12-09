@@ -27,7 +27,7 @@ Averages over the calls that succeeded in `logs/runs.jsonl`, which counts the to
 ## Cost per question
 
 - **A customer message:** one call to read it, then usually one draft. It's sometimes two drafts when the first fails the checks, and none when the chat isn't linked or the message is handed over straight away. In the evaluation's 39 messages that averaged USD 0.00023 per message with gpt-6-luna and USD 0.00052 with gpt-5.6-luna.
-- **A staff shipment lookup:** free unless the staff member ticks "Let the AI pick the cause". With the AI it's one call, USD 0.00016. In 6 of the 30 test jobs no cause had any evidence, so the answer was "not enough evidence" without a call.
+- **A staff shipment lookup:** one call to pick the cause, USD 0.00016. It's free if the staff member unticks "AI pick". In 6 of the 30 test jobs no cause had any evidence, so the answer was "not enough evidence" without a call.
 - **An assistant question:** two calls, USD 0.00015.
 - **A new email or remark:** one call to read it into events, USD 0.00019. It's done once, when it's ingested.
 
@@ -60,7 +60,7 @@ The first load of the whole data set was a one-off: reading 663 emails and remar
 - **gpt-6-luna is the default.** In the evaluation it handled every hard customer message as well as gpt-5.6-luna at less than half the price (`eval/results/before`).
 - **Code first.** Unlinked chats, other customers' references, instructions in messages and two-job messages are caught by code before any model call. Numbers, dates, D&D and mismatches never use the model.
 - **Cache.** The same question with the same facts and prompt version is answered from `model_cache` with no tokens. Emails are read into events once.
-- **AI on request.** The lookup page only asks the model to pick a cause when the staff member ticks it.
+- **AI pick can be switched off.** Staff can untick it on the lookup page and still get the causes, evidence and D&D from code.
 - **Short inputs.** The model gets one shipment's facts and up to four procedure sections, not whole documents.
 - **Limits.** At most 3 drafts per ticket and 20 AI answers per staff member a minute.
 - **If volume grew a lot:** move email reading to a batch job overnight, and try the local model for reading intent.

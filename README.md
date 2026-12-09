@@ -125,8 +125,8 @@ Checks you can run any time:
 
 **Lookup.** Sign in and type a job, B/L or container number.
 
-- **Names:** they show as tokens like `[PERSON_0012]` until you tick "Show real names". That's written to the audit log, like sign-ins, lookups and every email or PDF you open.
-- **The AI cause pick** is off unless you tick it. The causes, evidence and D&D numbers don't need it.
+- **Names:** they show as tokens like `[PERSON_0012]` until you click "Show real names" on the result. That's written to the audit log, like sign-ins, lookups and every email or PDF you open.
+- **AI pick** is ticked by default, so the model picks the most likely cause from the ones code found. Untick it if the model is slow or down. The causes, evidence and D&D numbers don't need it.
 - **Scans:** ID card pages are blacked out when you open a scan.
 
 **Tickets.**

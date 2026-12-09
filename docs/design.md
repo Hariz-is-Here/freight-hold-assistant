@@ -45,7 +45,7 @@ The assistant does the gathering, works out the numbers, and drafts the answer. 
 - missing or conflicting evidence
 - the procedure that applies
 
-Real names show only if the staff member ticks the box, and that's logged.
+Real names show only if the staff member clicks "Show real names", and that's logged.
 
 ## Who does what, and why
 

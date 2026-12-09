@@ -6,6 +6,7 @@
   <label class="check"><input type="checkbox" name="ai" value="1" {% if ai or not q %}checked{% endif %}> AI pick</label>
   <button type="submit">Look up</button>
 </form>
+{% if not q %}<p class="sub">Type a job number like IM260001, a B/L number or a container number. You get the most likely cause with its evidence, the timeline, the D&amp;D days and amount split by cause and party, and any document mismatches.</p>{% endif %}
 {% if problem %}<p class="error">{{ problem }}</p>{% endif %}
 {% if ai_note %}<p class="sub">{{ ai_note }}</p>{% endif %}
 {% if head %}
