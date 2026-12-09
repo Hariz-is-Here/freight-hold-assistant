@@ -133,6 +133,7 @@ def cmd_ingest(args) -> int:
         conn.commit()
     for key in sorted(counts):
         print(f"{key}: {counts[key]}")
+    print("next: run 'fha extract-events' to put the email and remark events back (answers it has seen before come from the cache)")
     return 0
 
 

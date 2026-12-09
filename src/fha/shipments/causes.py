@@ -42,7 +42,7 @@ CAUSES = {
             "section 2",
             "Billed to the consignee, who may recover it from the shipper",
             "POL-01 section 3",
-            ("do_released",),
+            ("do_released", "gate_out"),
             "carrier",
         ),
         Cause(

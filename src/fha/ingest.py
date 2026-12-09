@@ -348,25 +348,28 @@ def read_scans(facts: Facts, links: linking.Links, exports: Path, work_dir: Path
         notes.append((f"{missing} scans have not been through OCR yet; run 'fha ocr' in the Docker image, then ingest again", "documents"))
     known = _known_numbers(facts, links)
     by_job: dict[str, list] = defaultdict(list)
+    files = []
     for scan in cached:
         found, id_pages = scans.split_bundle(scan)
         counts["ID card pages left out"] += id_pages
+        readable = []
         for part in found:
-            where = f"documents/{part.file} page {part.page_label}"
             if not part.kind and len(part.text.split()) < 15:
-                notes.append(("scan too faint or damaged to read, check it by eye", where))
+                notes.append(("scan too faint or damaged to read, check it by eye", f"documents/{part.file} page {part.page_label}"))
                 counts["scan documents unreadable"] += 1
-                continue
-            link = scans.link_scan(part, known)
-            if link.job_no is None or link.job_no not in facts.jobs:
-                notes.append((link.note or "linked to a job that is not in the job list", where))
-                counts["scan documents unlinked"] += 1
-                continue
-            doc = scans.read_fields(part, link, facts.jobs[link.job_no].direction, parties)
-            if not part.kind:
-                doc.kind = "UNKNOWN"
-            by_job[link.job_no].append((doc, link))
-            counts["scan documents linked"] += 1
+            else:
+                readable.append(part)
+        files.append(readable)
+    for part, link in scans.link_all(files, known):
+        if link.job_no is None or link.job_no not in facts.jobs:
+            notes.append((link.note or "linked to a job that is not in the job list", f"documents/{part.file} page {part.page_label}"))
+            counts["scan documents unlinked"] += 1
+            continue
+        doc = scans.read_fields(part, link, facts.jobs[link.job_no].direction, parties)
+        if not part.kind:
+            doc.kind = "UNKNOWN"
+        by_job[link.job_no].append((doc, link))
+        counts["scan documents linked"] += 1
     return by_job, notes
 
 
@@ -525,10 +528,13 @@ def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, compa
         for job_no in facts.jobs:
             events = _code_events(facts, job_no, links.documents(job_no))
             events += [_hold_notice_event(job_no, d, masker) for d, _ in scan_docs.get(job_no, []) if d.kind == "DO_HOLD"]
+            for d, _ in scan_docs.get(job_no, []):
+                if d.kind == "DO" and d.issued:
+                    events.append({"job_no": job_no, "on_date": d.issued, "kind": "do_released", "party": "carrier", "summary": f"Delivery order {d.number or ''} issued (read from a scan)".replace("  ", " "), "source": f"documents/{d.file} page {d.extra['scan_pages']} (scan)", "made_by": "code"})
             for e in events:
                 conn.execute(
                     "insert into events (job_no, on_date, kind, cause, stage, party, summary, quote, source, made_by) values (%(job_no)s, %(on_date)s, %(kind)s, %(cause)s, %(stage)s, %(party)s, %(summary)s, %(quote)s, %(source)s, %(made_by)s)",
-                    {"cause": None, "stage": None, "quote": None, **e},
+                    {"cause": "", "stage": "", "quote": "", **e},
                 )
                 counts["events from structured data"] += 1
     return counts

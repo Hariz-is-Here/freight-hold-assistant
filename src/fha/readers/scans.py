@@ -87,12 +87,19 @@ def distance(a: str, b: str) -> int:
 
 
 def _grams(value: str) -> set[str]:
-    digits = re.sub(r"\D", "", value)
-    return {digits[i : i + 4] for i in range(len(digits) - 3)}
+    return {value[i : i + 3] for i in range(len(value) - 2)}
 
 
-def _allowed_edits(value: str) -> int:
-    return 2 if len(value) >= ID_WORDS_LONG else 0
+def _allowed_edits(key: str) -> int:
+    return 2 if len(key) >= ID_WORDS_LONG else 0
+
+
+INVOICE_SHAPE = re.compile(r"(?<![A-Z0-9])([SE])\s?[I1L|]\s?[-.,]?\s?2\s?6\s?[-.,]?\s?([0-9OQ]{4})(?![0-9])")
+
+
+def invoice_numbers(text: str) -> set[str]:
+    upper = text.upper()
+    return {f"{m.group(1)}I26{m.group(2).replace('O', '0').replace('Q', '0')}" for m in INVOICE_SHAPE.finditer(upper)}
 
 
 class Known:
@@ -136,7 +143,7 @@ def candidates(text: str) -> set[str]:
                     break
                 if len(joined) >= 7 and len(re.sub(r"\D", "", joined)) >= 4:
                     out.add(joined)
-    return out
+    return out | invoice_numbers(text)
 
 
 def link_scan(doc: ScanDoc, known: Known) -> ScanLink:
@@ -160,6 +167,31 @@ def link_scan(doc: ScanDoc, known: Known) -> ScanLink:
     job_no = ranked[0][0]
     how = "scan: " + ", ".join(f"{kind} {', '.join(keys)}" for kind, keys in found.items() if any(job_no in known.jobs[k] for k in keys))
     return ScanLink(job_no, how, found)
+
+
+def link_all(files: list[list[ScanDoc]], known: Known) -> list[tuple[ScanDoc, ScanLink]]:
+    links = {id(part): link_scan(part, known) for parts in files for part in parts}
+    for parts in files:
+        for part in parts:
+            link = links[id(part)]
+            if link.job_no and part.kind in ("PL", "INV"):
+                for number in invoice_numbers(part.text):
+                    known.add(number, "invoice", link.job_no)
+    for parts in files:
+        for part in parts:
+            if not links[id(part)].job_no:
+                links[id(part)] = link_scan(part, known)
+    for parts in files:
+        jobs = {links[id(p)].job_no for p in parts if links[id(p)].job_no}
+        if len(jobs) != 1:
+            continue
+        job_no = jobs.pop()
+        anchor = next(p for p in parts if links[id(p)].job_no)
+        for part in parts:
+            link = links[id(part)]
+            if not link.job_no and "more than one job" not in link.note:
+                links[id(part)] = ScanLink(job_no, f"scan: same scan file as the {anchor.kind or 'page'} on page {anchor.page_label}", link.matched)
+    return [(part, links[id(part)]) for parts in files for part in parts]
 
 
 def _number(text: str) -> tuple[Decimal | None, bool]:

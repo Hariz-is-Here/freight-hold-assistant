@@ -122,3 +122,24 @@ def test_text_pdf_is_preferred_and_scan_containers_are_not_compared():
     ]
     check = check_documents(docs, "import")
     assert not any(m.field == "containers" for m in check.mismatches)
+
+
+def test_invoice_numbers_survive_ocr_and_bundle_parts_follow_the_linked_one():
+    from fha.readers.scans import invoice_numbers, link_all
+
+    assert invoice_numbers("INVOICE NO. DATE\nS1-26-4O29 01/07/2026") == {"SI264029"}
+    k = known()
+    pl = ScanDoc("scan_b.pdf", [1], "PL", 90.0, "plain", "INVOICE REF.\nSI-26-4029\nKMRU1436089")
+    inv = ScanDoc("scan_c.pdf", [1], "INV", 90.0, "plain", "INVOICE No. DATE\nS1-26-4029 01/07/2026")
+    bl = ScanDoc("scan_d.pdf", [1], "BL", 90.0, "plain", "PLCN26188348")
+    note = ScanDoc("scan_d.pdf", [2], "INV", 90.0, "plain", "TOTAL (CFR): USD 12,432.39")
+    result = {id(p): l for p, l in link_all([[pl], [inv], [bl, note]], k)}
+    assert result[id(inv)].job_no == "IM260056"
+    assert result[id(note)].job_no == "IM260056" and "same scan file" in result[id(note)].how
+
+
+def test_a_one_digit_invoice_misread_does_not_link():
+    k = known()
+    k.add("SI-26-2159", "invoice", "IM260056")
+    inv = ScanDoc("scan_e.pdf", [1], "INV", 90.0, "plain", "INVOICE No. DATE\nSI-26-2189 14/06/2026")
+    assert link_scan(inv, k).job_no is None
