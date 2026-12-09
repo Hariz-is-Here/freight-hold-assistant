@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Tickets - Freight hold assistant{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Tickets</h1>
+  <p class="sub">
+    {% for s in ['', 'Pending review', 'Manual reply needed', 'New', 'Approved', 'Sent', 'Rejected', 'Closed'] %}
+    <a href="/tickets{% if s %}?status={{ s | urlencode }}{% endif %}">{{ s or 'Open' }}</a>{% if not loop.last %} &middot; {% endif %}
+    {% endfor %}
+  </p>
+  {% if user.role == 'ops' %}<p class="sub">You see tickets assigned to you and unassigned ones.</p>{% endif %}
+  <table>
+    <tr><th>#</th><th>Status</th><th>Job</th><th>Last message</th><th>Assigned</th><th>Updated</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/tickets/{{ r.id }}">{{ r.id }}</a></td>
+      <td class="status">{{ r.status }}</td>
+      <td>{{ r.job_no or '' }}</td>
+      <td>{{ r.last_message or '' }}{% if r.manual_reason %}<br><span class="sub">{{ r.manual_reason }}</span>{% endif %}</td>
+      <td>{{ r.assignee or 'nobody' }}</td>
+      <td>{{ r.updated_at.strftime('%d/%m %H:%M') }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No tickets here.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

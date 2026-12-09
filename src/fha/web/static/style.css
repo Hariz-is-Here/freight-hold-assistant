@@ -27,3 +27,15 @@ pre { white-space: pre-wrap; font-family: inherit; }
 label { display: grid; gap: .2rem; }
 .check, label.check { display: flex; }
 nav a { color: #fff; margin-right: .8rem; }
+.waiting { background: #c9822b; padding: .15rem .5rem; border-radius: 4px; text-decoration: none; }
+table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #e3e6ea; vertical-align: top; }
+.status { font-weight: 600; white-space: nowrap; }
+.msg { padding: .5rem .7rem; border-radius: 6px; margin: .4rem 0; white-space: pre-wrap; }
+.msg.in { background: #eef2f6; }
+.msg.out { background: #e7f4ea; }
+textarea { width: 100%; min-height: 9rem; font: inherit; padding: .5rem; box-sizing: border-box; }
+.actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-start; margin-top: .6rem; }
+.actions form { display: flex; gap: .4rem; }
+button.secondary { background: #6b7785; }
+button.danger { background: #a32020; }

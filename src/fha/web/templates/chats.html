@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Chat links - Freight hold assistant{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Chat links</h1>
+  <p class="sub">A chat gets shipment details only after it is linked to the customer that owns the shipment. Check who it is before linking.
+  {% if show %}Chat ids and names are shown and this view is in the audit log. <a href="/admin/chats">Hide</a>{% else %}<a href="/admin/chats?show=1">Show chat ids and names</a>{% endif %}</p>
+  <form method="post" action="/admin/chats/link" class="search">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <input name="chat_id" placeholder="Telegram chat id" required>
+    <input name="party_id" placeholder="Customer party id, e.g. P1007" required>
+    <button type="submit">Link</button>
+  </form>
+  <form method="post" action="/admin/chats/import">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <button type="submit" class="secondary">Import telegram_contacts.csv (simulator set-up, recorded in the audit log)</button>
+  </form>
+</section>
+{% if unlinked %}
+<section class="card warn">
+  <h2>Chats writing in that are not linked</h2>
+  <table>{% for u in unlinked %}<tr><td>{{ u.chat }}</td><td>{{ u.messages }} messages</td><td>last {{ u.last.strftime('%d/%m %H:%M') }}</td></tr>{% endfor %}</table>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Linked chats</h2>
+  <table>
+    <tr><th>Chat</th><th>Customer</th><th>Linked by</th><th>When</th><th></th></tr>
+    {% for l in links %}
+    <tr><td>{{ l.chat }}</td><td>{{ l.customer }}</td><td>{{ l.linked_by }}</td><td>{{ l.linked_at.strftime('%d/%m/%Y') }}</td>
+      <td>{% if l.active %}<form method="post" action="/admin/chats/unlink"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="chat_token" value="{{ l.chat_token }}"><button type="submit" class="danger">Unlink</button></form>{% else %}unlinked{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Ticket {{ t.id }} - Freight hold assistant{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="title">Ticket {{ t.id }}: {{ t.status }}</p>
+  <p class="sub">
+    {% if t.job_no %}Job <a href="/lookup?q={{ t.job_no }}">{{ t.job_no }}</a>, {% endif %}
+    customer {{ '[PARTY_' ~ t.party_id ~ ']' if t.party_id else 'not linked' }}, intent {{ t.intent or 'not read yet' }}, language {{ t.language or '?' }}.
+    {% if names %}Real names are shown and this view is in the audit log. <a href="/tickets/{{ t.id }}">Hide names</a>
+    {% else %}Names are shown as tokens. <a href="/tickets/{{ t.id }}?names=1">Show real names</a>{% endif %}
+  </p>
+  {% for m in messages %}<div class="msg {{ m.direction }}">{{ 'Customer' if m.direction == 'in' else 'Sent' }}, {{ m.sent_at.strftime('%d/%m %H:%M') }}: {{ m.text }}</div>{% endfor %}
+</section>
+{% if t.manual_reason %}<section class="card warn"><h2>Needs a person</h2><p>{{ t.manual_reason }}</p></section>{% endif %}
+{% if t.status in ('Pending review', 'Manual reply needed') %}
+<section class="card">
+  <h2>{{ 'Drafted reply' if t.status == 'Pending review' else 'Write the reply' }}</h2>
+  {% if t.party_id %}
+  <form method="post" action="/tickets/{{ t.id }}/approve">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <textarea name="text" maxlength="4000" required>{{ draft }}</textarea>
+    <p class="sub">Tokens such as [PARTY_P1007] become the real name only when the reply is sent. Edits are kept with your name.</p>
+    <button type="submit">Approve and send</button>
+  </form>
+  {% else %}<p>This chat isn't linked to a customer, so nothing can be sent to it. An admin has to check who it is and link it.</p>{% endif %}
+  {% if t.sources %}
+  <h2>Sources</h2>
+  <ul>{% for s in t.sources %}<li>{{ s.id }}: {% if s.link %}<a href="{{ s.link }}" target="_blank" rel="noopener">{{ s.label }}</a>{% else %}{{ s.label | evidence }}{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <div class="actions">
+    <form method="post" action="/tickets/{{ t.id }}/reject">
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <input name="reason" placeholder="Reason for rejecting" required maxlength="1000">
+      <button type="submit" class="danger">Reject</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+<section class="card">
+  <div class="actions">
+    {% if not t.assigned_to or (user.role == 'supervisor' and t.assigned_to != user.id) %}
+    <form method="post" action="/tickets/{{ t.id }}/take"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button type="submit" class="secondary">Take it</button></form>
+    {% endif %}
+    {% if t.status not in ('Closed', 'Approved') %}
+    <form method="post" action="/tickets/{{ t.id }}/close"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button type="submit" class="secondary">Close</button></form>
+    {% endif %}
+    {% if staff %}
+    <form method="post" action="/tickets/{{ t.id }}/assign">
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <select name="staff_id">{% for s in staff %}<option value="{{ s.id }}" {% if s.id == t.assigned_to %}selected{% endif %}>{{ s.username }}</option>{% endfor %}</select>
+      <button type="submit" class="secondary">Reassign</button>
+    </form>
+    {% endif %}
+  </div>
+  <h2>History</h2>
+  <table>
+    {% for c in changes %}
+    <tr><td>{{ c.at.strftime('%d/%m %H:%M') }}</td><td>{{ c.actor }}</td><td>{{ c.action }}{% if c.reason %}: {{ c.reason }}{% endif %}
+      {% if c.action == 'edited' %}<br><span class="sub">before: {{ c.before }}</span><br><span class="sub">after: {{ c.after }}</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

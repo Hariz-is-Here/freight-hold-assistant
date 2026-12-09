@@ -221,4 +221,8 @@ def create_app(config: settings.Settings | None = None) -> FastAPI:
             auth.audit(conn, user["username"], "knowledge document opened", "document", name)
         return Response(path.read_bytes(), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
 
+    from fha.cli import _vocabulary
+    from fha.web.desk_routes import add_desk_routes
+
+    add_desk_routes(app, config, templates, signed_in, to_signin, _vocabulary(config))
     return app

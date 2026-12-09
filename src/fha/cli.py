@@ -399,6 +399,51 @@ def cmd_kb_compare(args) -> int:
     return 0
 
 
+def desk_tools(config):
+    from fha.desk.agent import Tools
+
+    def tools_for(conn):
+        embedder, model = kb_tools(config, conn, True)
+        return Tools(conn, model, config.llm_model, embedder, config.as_of_date, config.exports_dir, config.company_dir / "procedures")
+
+    return tools_for
+
+
+def cmd_worker(args) -> int:
+    import logging
+
+    from fha import db
+    from fha.desk import worker
+    from fha.privacy.mask import Masker
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    config = settings.load()
+    db.upgrade(config)
+    words = _vocabulary(config)
+    worker.run(config, desk_tools(config), lambda vault: Masker(vault, words, names=_local_names(config)), once=args.once)
+    return 0
+
+
+def cmd_import_contacts(args) -> int:
+    from fha import db
+    from fha.desk.inbox import import_contacts
+    from fha.privacy.vault import PostgresVault
+    from fha.web import auth
+
+    config = settings.load()
+    db.upgrade(config)
+    with db.connect(config) as conn:
+        admin = conn.execute("select username from staff where username = %s and role = 'admin' and active", (args.admin.lower(),)).fetchone()
+        if not admin:
+            print("Give the username of an active admin with --admin. The import is recorded under that name.")
+            return 1
+        count = import_contacts(conn, config.company_dir / "telegram_contacts.csv", PostgresVault(config.vault_key, conn), admin["username"])
+        auth.audit(conn, admin["username"], "chat links imported", "telegram_contacts", "", {"linked": count})
+    print(f"chats linked: {count}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fha", description="Freight hold assistant")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -457,6 +502,12 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.set_defaults(func=cmd_ask)
     sub.add_parser("kb-embed", help="add local embeddings to indexed chunks that have none").set_defaults(func=cmd_kb_embed)
     sub.add_parser("kb-compare", help="compare keyword and hybrid search on eval/questions/kb_questions.csv").set_defaults(func=cmd_kb_compare)
+    worker_cmd = sub.add_parser("worker", help="poll Telegram, file tickets, draft replies, send approved ones, email reminders")
+    worker_cmd.add_argument("--once", action="store_true", help="do one round and stop")
+    worker_cmd.set_defaults(func=cmd_worker)
+    contacts_cmd = sub.add_parser("import-contacts", help="link the chats in telegram_contacts.csv to their customers (once, recorded in the audit log)")
+    contacts_cmd.add_argument("--admin", required=True, help="the admin doing the import")
+    contacts_cmd.set_defaults(func=cmd_import_contacts)
     web_cmd = sub.add_parser("web", help="run the staff web app")
     web_cmd.add_argument("--host", default="127.0.0.1")
     web_cmd.add_argument("--port", type=int, default=8090)

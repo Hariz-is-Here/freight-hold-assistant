@@ -38,8 +38,15 @@ services:
 
   worker:
     <<: *app
-    profiles: ["tools"]
-    command: ["fha", "--help"]
+    restart: unless-stopped
+    command: ["fha", "worker"]
+    environment:
+      DATA_DIR: /data
+      WORK_DIR: /work
+      DATABASE_URL: postgresql://fha:${POSTGRES_PASSWORD}@db:5432/fha
+      LOCAL_LLM_URL: http://host.docker.internal:11434
+      TELEGRAM_API_BASE: ${DOCKER_TELEGRAM_API_BASE:-http://host.docker.internal:8082}
+      SMTP_HOST: ${DOCKER_SMTP_HOST:-host.docker.internal}
 
   web:
     <<: *app
