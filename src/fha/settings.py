@@ -44,6 +44,8 @@ class Settings:
     smtp_port: int
     smtp_from: str
     review_reminder_minutes: int
+    retention_days: int
+    log_retention_days: int
     app_base_url: str
     company_email_domain: str
 
@@ -76,6 +78,8 @@ def load() -> Settings:
         smtp_port=_int("SMTP_PORT", 1026),
         smtp_from=_text("SMTP_FROM", "freight-desk@selat-bestari.example"),
         review_reminder_minutes=_int("REVIEW_REMINDER_MINUTES", 120),
+        retention_days=_int("RETENTION_DAYS", 365),
+        log_retention_days=_int("LOG_RETENTION_DAYS", 90),
         app_base_url=_text("APP_BASE_URL", "http://127.0.0.1:8090"),
         company_email_domain=_text("COMPANY_EMAIL_DOMAIN", "selatbestari.example"),
     )

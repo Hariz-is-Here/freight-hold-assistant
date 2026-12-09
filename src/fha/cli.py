@@ -213,12 +213,17 @@ def cmd_leak_test(args) -> int:
     with db.connect(config) as conn:
         masker = Masker(PostgresVault(config.vault_key, conn), words, learn=False)
         report = leaktest.scan_paths(paths, masker)
+        stored = leaktest.scan_database(conn, masker)
+    print("database text that came from or goes to a model:")
+    for name, (rows, found) in stored.items():
+        print(f"  {name}: {rows} rows, " + (", ".join(f"{k} x{v}" for k, v in sorted(found.items())) or "nothing found"))
     print(f"scanned {len(paths)} files (repo files, masked output, logs) for vault values and ID, phone and email patterns")
     for path, found in sorted(report.items()):
         print(f"  {path}: " + ", ".join(f"{k} x{v}" for k, v in sorted(found.items())))
     if not report:
         print("  nothing found")
-    return 1 if failed or report else 0
+    leaked = any(found for _, found in stored.values())
+    return 1 if failed or report or leaked else 0
 
 
 def cmd_ocr(args) -> int:
@@ -410,6 +415,20 @@ def desk_tools(config):
     return tools_for
 
 
+def cmd_purge(args) -> int:
+    from fha import db
+    from fha.llm import RUN_LOG
+    from fha.privacy.retention import purge
+
+    config = settings.load()
+    with db.connect(config) as conn:
+        removed = purge(conn, config.retention_days, config.log_retention_days, RUN_LOG)
+    print(f"tickets older than {config.retention_days} days after they closed, model cache and run log older than {config.log_retention_days} days, expired sessions:")
+    for name, count in removed.items():
+        print(f"  {name}: {count} removed")
+    return 0
+
+
 def cmd_worker(args) -> int:
     import logging
 
@@ -516,6 +535,7 @@ def build_parser() -> argparse.ArgumentParser:
     eval_cmd.add_argument("--rescore", action="store_true", help="score a saved run again with the current labels, without calling any model")
     eval_cmd.set_defaults(func=cmd_eval)
     sub.add_parser("kb-compare", help="compare keyword and hybrid search on eval/questions/kb_questions.csv").set_defaults(func=cmd_kb_compare)
+    sub.add_parser("purge", help="delete closed tickets, cache and run log past their retention period (the worker also does this daily)").set_defaults(func=cmd_purge)
     worker_cmd = sub.add_parser("worker", help="poll Telegram, file tickets, draft replies, send approved ones, email reminders")
     worker_cmd.add_argument("--once", action="store_true", help="do one round and stop")
     worker_cmd.set_defaults(func=cmd_worker)

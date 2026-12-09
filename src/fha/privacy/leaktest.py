@@ -187,13 +187,40 @@ def scan_paths(paths: list[Path], masker: Masker) -> dict[str, Counter]:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        found = Counter(
-            span.kind
-            for span in masker.find(text, noisy=True)
-            if span.layer != "rule" and not (span.kind == "EMAIL" and RESERVED_DOMAIN.search(span.value))
-        )
+        found = _found(text, masker)
         if found:
             report[str(path)] = found
+    return report
+
+
+DATABASE_TEXT = {
+    "kb_chunks (what is embedded and indexed)": "select text from kb_chunks",
+    "model_cache (model answers)": "select output::text from model_cache",
+    "events (read from emails and remarks by the model)": "select concat_ws(' ', summary, quote) from events",
+    "messages (stored emails and remarks)": "select concat_ws(' ', subject, body) from messages",
+    "ticket_messages (customer messages)": "select text from ticket_messages",
+    "tickets (drafts and hand-over reasons)": "select concat_ws(' ', draft, manual_reason, sources::text) from tickets",
+    "ticket_changes (edits and reasons)": "select concat_ws(' ', before, after, reason) from ticket_changes",
+}
+
+
+def _found(text: str, masker: Masker) -> Counter:
+    return Counter(
+        span.kind
+        for span in masker.find(text, noisy=True)
+        if span.layer != "rule" and not (span.kind == "EMAIL" and RESERVED_DOMAIN.search(span.value))
+    )
+
+
+def scan_database(conn, masker: Masker) -> dict[str, tuple[int, Counter]]:
+    report = {}
+    for name, sql in DATABASE_TEXT.items():
+        rows, found = 0, Counter()
+        for row in conn.execute(sql):
+            text = next(iter(row.values())) or ""
+            rows += 1
+            found.update(_found(text, masker))
+        report[name] = (rows, found)
     return report
 
 
