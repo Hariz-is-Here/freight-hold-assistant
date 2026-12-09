@@ -39,9 +39,24 @@ def name_key(name: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", name or "")).strip().casefold()
 
 
+SCAN_NOTE = "read from a scan, so check the scan before acting on it"
+
+
 def _pick(docs: list[Document], kind: str) -> Document | None:
-    found = [d for d in docs if d.kind == kind]
+    found = sorted((d for d in docs if d.kind == kind), key=lambda d: bool(d.extra.get("from_scan")))
     return found[0] if found else None
+
+
+def _label(doc: Document) -> str:
+    return f"{doc.kind} scan" if doc.extra.get("from_scan") else doc.kind
+
+
+def _where(doc: Document) -> str:
+    return f"{doc.file} page {doc.extra['scan_pages']}" if doc.extra.get("from_scan") else doc.file
+
+
+def _note(note: str, seen: list[Seen]) -> str:
+    return f"{note}; {SCAN_NOTE}" if any(s.kind.endswith(" scan") for s in seen) else note
 
 
 def check_documents(docs: list[Document], direction: str) -> Check:
@@ -51,7 +66,7 @@ def check_documents(docs: list[Document], direction: str) -> Check:
     for kind, role in roles.items():
         doc = _pick(docs, kind)
         if doc and role in doc.parties and doc.parties[role].name:
-            names.append(Seen(kind, doc.file, role, doc.parties[role].name))
+            names.append(Seen(_label(doc), _where(doc), role, doc.parties[role].name))
     wanted = ["BL", "INV", "PL", "K1" if direction == "import" else "K2"]
     result.missing = [k for k in wanted if not _pick(docs, k)]
     label = "consignee name" if direction == "import" else "shipper name"
@@ -60,18 +75,18 @@ def check_documents(docs: list[Document], direction: str) -> Check:
         keys = {name_key(s.value) for s in names}
         exact = {s.value.strip() for s in names}
         if len(keys) > 1:
-            result.mismatches.append(Mismatch(label, names, f"names differ beyond punctuation ({CITATION})"))
+            result.mismatches.append(Mismatch(label, names, _note(f"names differ beyond punctuation ({CITATION})", names)))
         elif len(exact) > 1:
             result.cosmetic.append(Mismatch(label, names, f"only punctuation or capitals differ, not a mismatch ({CITATION}.2)"))
 
-    weights = [Seen(d.kind, d.file, "gross weight kg", str(d.gross_kg)) for d in docs if d.gross_kg]
+    weights = [Seen(_label(d), _where(d), "gross weight kg", str(d.gross_kg)) for d in docs if d.gross_kg]
     if len(weights) >= 2:
         result.compared.append("gross weight")
         values = [Decimal(w.value) for w in weights]
         high, low = max(values), min(values)
         if high and (high - low) / high > WEIGHT_TOLERANCE:
             pct = ((high - low) / high * 100).quantize(Decimal("0.01"))
-            result.mismatches.append(Mismatch("gross weight", weights, f"differ by {pct}%, more than the 1% allowed ({CITATION}.2)"))
+            result.mismatches.append(Mismatch("gross weight", weights, _note(f"differ by {pct}%, more than the 1% allowed ({CITATION}.2)", weights)))
         elif high != low:
             pct = ((high - low) / high * 100).quantize(Decimal("0.01"))
             result.cosmetic.append(Mismatch("gross weight", weights, f"differ by {pct}%, within 1%, not a mismatch ({CITATION}.2)"))
@@ -85,20 +100,20 @@ def check_documents(docs: list[Document], direction: str) -> Check:
             continue
         result.compared.append(f"{label} {a_kind}/{b_kind}")
         if a.packages != b.packages:
-            result.mismatches.append(
-                Mismatch(label, [Seen(a_kind, a.file, label, str(a.packages)), Seen(b_kind, b.file, label, str(b.packages))], f"{label} differ ({CITATION})")
-            )
+            seen = [Seen(_label(a), _where(a), label, str(a.packages)), Seen(_label(b), _where(b), label, str(b.packages))]
+            result.mismatches.append(Mismatch(label, seen, _note(f"{label} differ ({CITATION})", seen)))
 
-    bl = _pick(docs, "BL")
-    decl = _pick(docs, "K1" if direction == "import" else "K2")
+    text_docs = [d for d in docs if not d.extra.get("from_scan")]
+    bl = _pick(text_docs, "BL")
+    decl = _pick(text_docs, "K1" if direction == "import" else "K2")
     if bl and decl and bl.containers and decl.containers:
         result.compared.append("containers")
         if sorted(bl.containers) != sorted(decl.containers):
             result.mismatches.append(
                 Mismatch(
                     "containers",
-                    [Seen("BL", bl.file, "containers", ", ".join(bl.containers)), Seen(decl.kind, decl.file, "containers", ", ".join(decl.containers))],
-                    "container numbers on the B/L and the declaration differ",
+                    seen := [Seen(_label(bl), _where(bl), "containers", ", ".join(bl.containers)), Seen(_label(decl), _where(decl), "containers", ", ".join(decl.containers))],
+                    _note("container numbers on the B/L and the declaration differ", seen),
                 )
             )
     return result

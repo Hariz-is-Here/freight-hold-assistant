@@ -166,3 +166,19 @@ def test_label_rule_does_not_cut_a_word_to_dodge_the_colon():
 def test_scanned_phone_split_over_two_lines_is_masked():
     masker = Masker(MemoryVault(), VOCAB)
     assert masker.mask("call +6)\n" + "12-345 6789", noisy=True).text == "call [PHONE]"
+
+
+def test_bin_and_binti_names_are_masked_whole():
+    masker = Masker(MemoryVault(), VOCAB)
+    name = "Zorvat " + "bin " + "Qelmin"
+    assert masker.mask("Driver Sign: " + name + " Vehicle", noisy=True).text.count("Zorvat") == 0
+    out = masker.mask("collected by " + name + " today").text
+    assert "Zorvat" not in out and "Qelmin" not in out
+    assert "Pelican Shipping" in masker.mask("Pelican Shipping al Port").text
+
+
+def test_dates_and_times_are_not_long_numbers():
+    masker = Masker(MemoryVault(), VOCAB)
+    text = "Sent: 2026-06-14 09:18 and 14-06-2026 0918hrs"
+    assert masker.mask(text, noisy=True).text == text
+    assert Guard(masker).findings(text) == {}

@@ -13,7 +13,7 @@ from fha import linking
 from fha.privacy.export import mask_sources
 from fha.privacy.mask import Masker
 from fha.readers import documents as doc_reader
-from fha.readers import legacy, refdata, se16
+from fha.readers import legacy, refdata, scans, se16
 from fha.shipments import mismatch
 
 PARTY_TOKEN = re.compile(r"\[PARTY_([A-Z0-9]+)\]")
@@ -314,6 +314,79 @@ def _seen_masked(seen, masker: Masker) -> list[dict]:
     return out
 
 
+def _known_numbers(facts: Facts, links: linking.Links) -> scans.Known:
+    known = scans.Known()
+    for job_no, job in facts.jobs.items():
+        known.add(job_no, "job", job_no)
+    for bl, job_no in facts.bl_to_job.items():
+        known.add(bl, "bl", job_no)
+    for container, job_no in facts.container_to_job.items():
+        known.add(container, "container", job_no)
+    for permit, job_no in facts.permit_to_job.items():
+        known.add(permit, "permit", job_no)
+    for job_no, rows in facts.customs.items():
+        for row in rows:
+            known.add(row.get("FORMNO", ""), "declaration", job_no)
+    kinds = {"INV": "invoice", "PL": "invoice", "DO": "do", "K1": "declaration", "K2": "declaration", "PERMIT": "permit", "BL": "bl"}
+    for job_no, job_links in links.by_job.items():
+        for l in job_links:
+            if l.document.number and l.document.kind in kinds:
+                known.add(l.document.number, kinds[l.document.kind], job_no)
+    return known
+
+
+def read_scans(facts: Facts, links: linking.Links, exports: Path, work_dir: Path, masker: Masker, counts: Counter) -> tuple[dict, list[tuple[str, str]]]:
+    def parties(text: str) -> list[str]:
+        return [s.value for s in masker.find(text) if s.kind == "PARTY"]
+
+    on_disk = {p.stem for p in (exports / "documents").glob("*.pdf") if p.name.lower().startswith("scan_")}
+    cached = scans.load_cached(work_dir / "ocr")
+    counts["scans read from the OCR cache"] = len(cached)
+    notes: list[tuple[str, str]] = []
+    missing = len(on_disk - {Path(f.file).stem for f in cached})
+    if missing:
+        notes.append((f"{missing} scans have not been through OCR yet; run 'fha ocr' in the Docker image, then ingest again", "documents"))
+    known = _known_numbers(facts, links)
+    by_job: dict[str, list] = defaultdict(list)
+    for scan in cached:
+        found, id_pages = scans.split_bundle(scan)
+        counts["ID card pages left out"] += id_pages
+        for part in found:
+            where = f"documents/{part.file} page {part.page_label}"
+            if not part.kind and len(part.text.split()) < 15:
+                notes.append(("scan too faint or damaged to read, check it by eye", where))
+                counts["scan documents unreadable"] += 1
+                continue
+            link = scans.link_scan(part, known)
+            if link.job_no is None or link.job_no not in facts.jobs:
+                notes.append((link.note or "linked to a job that is not in the job list", where))
+                counts["scan documents unlinked"] += 1
+                continue
+            doc = scans.read_fields(part, link, facts.jobs[link.job_no].direction, parties)
+            if not part.kind:
+                doc.kind = "UNKNOWN"
+            by_job[link.job_no].append((doc, link))
+            counts["scan documents linked"] += 1
+    return by_job, notes
+
+
+def _hold_notice_event(job_no: str, doc, masker: Masker) -> dict:
+    reason = masker.mask(doc.extra.get("reason", ""), f"scan {doc.file}", noisy=True).text
+    summary = "Shipping line notice: delivery order on hold" + (f", reason: {reason}" if reason else "")
+    return {
+        "job_no": job_no,
+        "on_date": doc.issued,
+        "kind": "do_hold_notice",
+        "cause": "do_held",
+        "stage": "raised",
+        "party": "carrier",
+        "summary": summary,
+        "quote": reason,
+        "source": f"documents/{doc.file} page {doc.extra['scan_pages']} (scan)",
+        "made_by": "code",
+    }
+
+
 def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, company_domain: str) -> Counter:
     counts = Counter()
     mask_counts = mask_sources(masker, exports, year, work_dir / "masked", company_domain)
@@ -327,6 +400,7 @@ def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, compa
     emails = _read_jsonl(work_dir / "masked" / "emails.jsonl")
     remarks = _read_jsonl(work_dir / "masked" / "tracker.jsonl")
     _voyages_and_terminals(facts, links, emails, terminals)
+    scan_docs, scan_notes = read_scans(facts, links, exports, work_dir, masker, counts)
 
     with conn.transaction():
         for table in ("events", "data_notes", "message_links", "messages", "mismatches", "documents", "permits", "customs", "charges", "containers", "jobs"):
@@ -373,9 +447,10 @@ def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, compa
                         (job_no, r.get("PRMTYPE", ""), r.get("PRMNO", ""), _date(r.get("APPLDT")), _date(r.get("APPRDT")), r.get("STATUS", ""), "SE16_PRMMST.txt"),
                     )
 
-        for job_no, job_links in links.by_job.items():
+        for job_no in sorted(set(links.by_job) | set(scan_docs)):
             if job_no not in facts.jobs:
                 continue
+            job_links = links.by_job.get(job_no, [])
             job_docs = [l.document for l in job_links]
             for l in job_links:
                 d = l.document
@@ -384,6 +459,15 @@ def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, compa
                     (job_no, d.file, str(d.pages), d.kind, d.number, d.issued, l.how, Jsonb(_masked_fields(d, masker)), Jsonb(d.problems)),
                 )
                 counts["documents linked"] += 1
+            for d, link in scan_docs.get(job_no, []):
+                fields = _masked_fields(d, masker)
+                fields.update({k: d.extra[k] for k in ("scan_pages", "ocr_confidence", "ocr_method")})
+                conn.execute(
+                    "insert into documents (job_no, file, pages, kind, number, issued, how_linked, fields, problems, from_scan) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, true)",
+                    (job_no, d.file, d.extra["scan_pages"], d.kind, d.number, d.issued, link.how, Jsonb(fields), Jsonb(d.problems)),
+                )
+                if d.kind != "UNKNOWN":
+                    job_docs.append(d)
             check = mismatch.check_documents(job_docs, facts.jobs[job_no].direction)
             for mm in check.mismatches:
                 conn.execute("insert into mismatches (job_no, field, seen, note, cosmetic) values (%s, %s, %s, %s, false)", (job_no, mm.field, Jsonb(_seen_masked(mm.seen, masker)), mm.note))
@@ -393,8 +477,10 @@ def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, compa
             if check.missing:
                 conn.execute(
                     "insert into data_notes (job_no, kind, note) values (%s, 'missing document', %s)",
-                    (job_no, "no " + ", ".join(check.missing) + " found among the text PDFs, so these were not compared"),
+                    (job_no, "no " + ", ".join(check.missing) + " found among the text PDFs or readable scans, so these were not compared"),
                 )
+        for note, where in scan_notes:
+            conn.execute("insert into data_notes (job_no, kind, note, source) values (null, 'scan', %s, %s)", (note, where))
         for doc, reason in links.unlinked:
             conn.execute("insert into data_notes (job_no, kind, note, source) values (null, 'unlinked document', %s, %s)", (reason, f"documents/{doc.file}"))
             counts["documents unlinked"] += 1
@@ -437,10 +523,12 @@ def ingest(conn, masker: Masker, exports: Path, year: int, work_dir: Path, compa
                     )
 
         for job_no in facts.jobs:
-            for e in _code_events(facts, job_no, links.documents(job_no)):
+            events = _code_events(facts, job_no, links.documents(job_no))
+            events += [_hold_notice_event(job_no, d, masker) for d, _ in scan_docs.get(job_no, []) if d.kind == "DO_HOLD"]
+            for e in events:
                 conn.execute(
-                    "insert into events (job_no, on_date, kind, party, summary, source, made_by) values (%(job_no)s, %(on_date)s, %(kind)s, %(party)s, %(summary)s, %(source)s, %(made_by)s)",
-                    e,
+                    "insert into events (job_no, on_date, kind, cause, stage, party, summary, quote, source, made_by) values (%(job_no)s, %(on_date)s, %(kind)s, %(cause)s, %(stage)s, %(party)s, %(summary)s, %(quote)s, %(source)s, %(made_by)s)",
+                    {"cause": None, "stage": None, "quote": None, **e},
                 )
                 counts["events from structured data"] += 1
     return counts

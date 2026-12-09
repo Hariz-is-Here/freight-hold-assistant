@@ -19,7 +19,7 @@ PHONE_LABEL_RE = re.compile(rf"(?i:(?<!\w)(?:Tel|Phone|HP|H/P|Fax|Mobile|Mob|cal
 PLUS_PHONE_RE = re.compile(rf"(?<![\w+])\+\s?(?:\d{{1,4}}[^\w\n/]{{0,2}}\n\s?{noisy_digits(5, 10, PHONE_NOISE)}|{noisy_digits(7, 13, PHONE_NOISE)}){NOT_DECIMAL}")
 LOCAL_PHONE_RE = re.compile(r"(?<![\w/.,-])0\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}(?![\w/]|[.,]\d)")
 BANK_LABEL_RE = re.compile(rf"(?i:(?<!\w)(?:Bank|A/C|A/G|AIC|Acct|Account)\b[^\n\d]{{0,15}}?)(?P<value>{noisy_digits(6, 18)}){NOT_DECIMAL}")
-LONG_NUMBER_RE = re.compile(r"(?<![\w/.,])\d(?:[ \t-]?\d){9,17}(?![\w/]|[.,]\d)")
+LONG_NUMBER_RE = re.compile(r"(?<![\w/.,:-])(?!\d{4}-\d\d-\d\d|\d\d-\d\d-\d{4})\d(?:[ \t-]?\d){9,17}(?![\w/:]|[.,]\d)")
 EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+'-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}(?![\w-])")
 NOT_BEFORE = r"(?<![\w/])(?<!\d[.,])"
 NOT_AFTER = r"(?![\w/])(?![.,]\d)"
@@ -54,6 +54,14 @@ LABEL_RE = re.compile(
     r"Signed for[^:\n]{0,40}|Signature|Driver signature|Driver|Pemandu|Tandatangan|Received by|Diterima oleh|Collected by|"
     r"Handled by|Handler|Dikendalikan oleh|Officer|Pegawai|Declarant|Pengisytihar)"
     rf"[ \t]*[:\-]?[ \t]+(?:(?:{HONORIFICS})[ \t]+)?(?P<name>{NAME_RUN})",
+)
+CAP_WORD = r"(?>[A-Z][A-Za-z'\-]+)"
+SON_OF = r"(?:bin|binti|bte|a\s?/\s?[lI1]|a\s?/\s?p|al|ap)"
+TOKEN_WORD = r"\[[A-Z_]+(?:_[A-Z0-9]+)?\]"
+PATRONYMIC_RES = (
+    re.compile(rf"(?<![\w\]])(?P<name>(?:{CAP_WORD}[ \t]+){{0,2}}{CAP_WORD}[ \t]+{SON_OF}[ \t]+{CAP_WORD}(?:[ \t]+{CAP_WORD}){{0,2}})"),
+    re.compile(rf"(?<![\w\]])(?P<name>(?:{CAP_WORD}[ \t]+){{0,2}}{CAP_WORD})(?=[ \t]+{SON_OF}[ \t]+{TOKEN_WORD})"),
+    re.compile(rf"{TOKEN_WORD}[ \t]+{SON_OF}[ \t]+(?P<name>{CAP_WORD}(?:[ \t]+{CAP_WORD}){{0,2}})"),
 )
 ACCOUNT_RE = re.compile(r"(?<!\w)(?:Bank\s*)?(?:A/C|Acc(?:ount)?|Akaun)(?:\s*No\.?)?\s*[:#]?\s*(?P<value>\d[\d \-]{5,22}\d)(?!\d)", re.I)
 VEHICLE_RE = re.compile(r"(?<!\w)(?:Vehicle|Lorry|Truck|Prime mover|Kenderaan|Plate|No\. pendaftaran)(?:\s*No\.?)?\s*[:#]?\s*(?P<value>[A-Z]{1,3}[ \t]?\d{1,4}[ \t]?[A-Z]{0,2})(?![\w])", re.I)

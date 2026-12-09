@@ -159,3 +159,13 @@ def test_ocr_page_classification():
     assert classify("BILL OF LADING\nB/L NO.\nORCH26001234") == ("BL", False)
     assert classify("KAD PENGENALAN\nWARGANEGARA") == ("ID", True)
     assert classify("random words") == ("", False)
+
+
+def test_ocr_classification_survives_misread_titles():
+    assert classify("DELIVER Y ORDER\nDVO NO,\nDO123456")[0] == "DO"
+    assert classify("Tanjung Marine\nDIG NO.\nDO123456")[0] == "DO"
+    assert classify("PACKING L\nINVOICE REF. DATE")[0] == "PL"
+    assert classify("D/O RELEASE HOLD NOTICE\nRef: IM260001")[0] == "DO_HOLD"
+    assert classify("CUSTOMS DECLARATION\nSTATUS: APPROVED\nFORM K2")[0] == "K2"
+    assert classify("FORM K2\nK2/26/PKL/0001234")[0] == "K2"
+    assert classify("INVOICE Ho. DATE\nSI-26-1234 05/06/2026 CFR")[0] == "INV"

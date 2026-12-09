@@ -172,7 +172,7 @@ class Masker:
                     break
         for m in p.ADDRESS_RE.finditer(text):
             spans.append(Span(m.start(), m.end(), "ADDRESS", m.group(0), "pattern"))
-        for regex in (p.HONORIFIC_RE, p.GREETING_RE, p.LABEL_RE):
+        for regex in (p.HONORIFIC_RE, p.GREETING_RE, p.LABEL_RE, *p.PATRONYMIC_RES):
             for m in regex.finditer(text):
                 self._name_span(spans, text, m.start("name"), m.group("name"), "rule")
         for m in p.SIGNOFF_RE.finditer(text):

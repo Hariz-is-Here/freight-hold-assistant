@@ -238,6 +238,8 @@ def cmd_ocr(args) -> int:
     bands = Counter("90+" if p.confidence >= 90 else "75-90" if p.confidence >= 75 else "60-75" if p.confidence >= 60 else "under 60" for p in pages)
     print("mean word confidence: " + ", ".join(f"{k}: {v}" for k, v in sorted(bands.items())))
     print("bundles (more than one kind in a file): " + str(sum(1 for f in files if len({p.kind for p in f.pages if p.kind}) > 1)))
+    print("read with: " + ", ".join(f"{k}: {v}" for k, v in sorted(Counter(p.method for p in pages).items())))
+    print(f"still weak (under {ocr.WEAK_WORDS} confident words): {sum(1 for p in pages if not p.id_card and p.words - p.low_confidence_words < ocr.WEAK_WORDS)}")
     return 0
 
 
