@@ -2,7 +2,7 @@ import pytest
 
 from fha.privacy.guard import EgressBlocked, Guard
 from fha.privacy.local_names import NamesUnavailable
-from fha.privacy.mask import Masker
+from fha.privacy.mask import Masker, Span, _resolve
 from fha.privacy.vault import MemoryVault
 
 VOCAB = frozenset({"please", "check", "the", "container", "tomorrow", "call", "documents", "for", "will", "collect"})
@@ -75,11 +75,13 @@ def test_document_labels():
     assert "[VEHICLE_NO]" in out and "[ACCOUNT_NO]" in out and "Orchid Line" in out
 
 
-def test_ic_digits_without_dashes_and_bad_dates():
+def test_any_ic_shaped_number_is_masked_even_with_a_bad_date():
     masker = Masker(MemoryVault(), VOCAB)
     assert masker.mask("IC " + fake_ic().replace("-", "")).text == "IC [ID_NUMBER]"
-    not_ic = "2026" + "13" + "01" + "2345"
-    assert masker.mask("reg " + not_ic).text == "reg " + not_ic
+    misread = "2026" + "13" + "01" + "2345"
+    assert masker.mask("no. " + misread).text == "no. [ID_NUMBER]"
+    short = "9001" + "011" + "4567"
+    assert masker.mask("ID: " + short + " Licence CA-1466").text == "ID: [ID_NUMBER] Licence CA-1466"
 
 
 def test_reference_numbers_are_not_touched(vault):
@@ -128,3 +130,39 @@ def test_guard_blocks_personal_data_and_images(vault):
         guard.check([{"type": "image_url", "image_url": "data:image/png;base64,AAAA"}])
     with pytest.raises(EgressBlocked):
         guard.check(b"raw bytes")
+
+
+def test_scanned_text_mode_catches_ocr_damaged_numbers():
+    masker = Masker(MemoryVault(), VOCAB)
+    ic = fake_ic().replace("-", "")
+    dotted = ic[:6] + "-" + ic[6:8] + "." + ic[8:]
+    assert masker.mask("Driver 1C. " + dotted, noisy=True).text == "Driver 1C. [ID_NUMBER]"
+    assert masker.mask("Tel +" + "60 12-345 67a9", noisy=True).text == "Tel [PHONE]"
+    table = "Contact +" + "60 12-345 6789\n0.034 13.29"
+    assert masker.mask(table, noisy=True).text == "Contact [PHONE]\n0.034 13.29"
+
+
+def test_scanned_text_mode_leaves_shipping_numbers_alone():
+    masker = Masker(MemoryVault(), VOCAB)
+    text = "IM260001 B/L TJMR26001234 container CSQU3054383 K1/26/PKG/0001234 HS 72142000\nSI-26-1234 05/06/2026 1,234 3.482 16,483.79 TOTAL USD 24,438.55"
+    assert masker.mask(text, noisy=True).text == text
+
+
+def test_overlapping_masks_cover_both_pieces():
+    phone = Span(0, 10, "PHONE", "x", "pattern")
+    address = Span(6, 30, "ADDRESS", "y", "pattern")
+    merged = _resolve([phone, address], [])
+    assert [(s.start, s.end, s.kind) for s in merged] == [(0, 30, "ADDRESS")]
+    longer = Span(0, 20, "PHONE", "x", "pattern")
+    tail = Span(15, 22, "PERSON", "y", "rule")
+    assert [(s.start, s.end, s.kind) for s in _resolve([longer, tail], [])] == [(0, 22, "PHONE")]
+
+
+def test_label_rule_does_not_cut_a_word_to_dodge_the_colon():
+    masker = Masker(MemoryVault(), VOCAB)
+    assert masker.find("Driver Signature: ", noisy=True) == []
+
+
+def test_scanned_phone_split_over_two_lines_is_masked():
+    masker = Masker(MemoryVault(), VOCAB)
+    assert masker.mask("call +6)\n" + "12-345 6789", noisy=True).text == "call [PHONE]"

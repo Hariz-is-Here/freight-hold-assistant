@@ -189,7 +189,7 @@ def scan_paths(paths: list[Path], masker: Masker) -> dict[str, Counter]:
             continue
         found = Counter(
             span.kind
-            for span in masker.find(text)
+            for span in masker.find(text, noisy=True)
             if span.layer != "rule" and not (span.kind == "EMAIL" and RESERVED_DOMAIN.search(span.value))
         )
         if found:

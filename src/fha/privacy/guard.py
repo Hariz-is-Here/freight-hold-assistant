@@ -15,7 +15,7 @@ class Guard:
         self.masker = masker
 
     def findings(self, text: str) -> Counter:
-        return Counter(span.kind for span in self.masker.find(text))
+        return Counter(span.kind for span in self.masker.find(text, noisy=True))
 
     def check(self, payload) -> None:
         if isinstance(payload, (bytes, bytearray, memoryview)):

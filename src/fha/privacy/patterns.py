@@ -3,6 +3,23 @@ from datetime import date
 
 IC_RE = re.compile(r"(?<![\d\w/])(\d{2})(\d{2})(\d{2})[\s-]?(\d{2})[\s-]?(\d{4})(?![\d\w/])")
 PASSPORT_RE = re.compile(r"(?<![\w/])[AHK]\d{8}(?![\w/])")
+TOKEN_OR_TEXT = r"(?:\[[A-Z_]+(?:_[A-Z0-9]+)?\]|[^\n\d])"
+LABEL_NOISE = r"(?:[^\w/\n]|l|O){0,3}"
+PHONE_NOISE = r"(?:[^\w/\n]|[A-Za-z]){0,2}"
+NOT_DECIMAL = r"(?![\d])(?![.,]\d)"
+
+
+def noisy_digits(least: int, most: int, noise: str = LABEL_NOISE) -> str:
+    return rf"\d(?:{noise}\d){{{least - 1},{most - 1}}}"
+
+
+ID_LABEL_RE = re.compile(rf"(?i:(?<![\w/])(?:NRIC|I/C|IC|1C|lC|ID|K/P|MyKad|Passport)(?:\s*No\.?)?\s*[:;,.#)\]]?\s*)(?P<value>[A-Z]?{noisy_digits(8, 14)})(?![\d])")
+NOISY_IC_RE = re.compile(r"(?<![\w/.,])\d{6}[^\w\n/]{0,2}\d{2}[^\w\n/]{0,2}\d{4}(?![\w/]|[.,]\d)")
+PHONE_LABEL_RE = re.compile(rf"(?i:(?<!\w)(?:Tel|Phone|HP|H/P|Fax|Mobile|Mob|call|Contact|Hubungi)\b{TOKEN_OR_TEXT}{{0,40}}?)(?P<value>\+?{noisy_digits(7, 13, PHONE_NOISE)}){NOT_DECIMAL}")
+PLUS_PHONE_RE = re.compile(rf"(?<![\w+])\+\s?(?:\d{{1,4}}[^\w\n/]{{0,2}}\n\s?{noisy_digits(5, 10, PHONE_NOISE)}|{noisy_digits(7, 13, PHONE_NOISE)}){NOT_DECIMAL}")
+LOCAL_PHONE_RE = re.compile(r"(?<![\w/.,-])0\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}(?![\w/]|[.,]\d)")
+BANK_LABEL_RE = re.compile(rf"(?i:(?<!\w)(?:Bank|A/C|A/G|AIC|Acct|Account)\b[^\n\d]{{0,15}}?)(?P<value>{noisy_digits(6, 18)}){NOT_DECIMAL}")
+LONG_NUMBER_RE = re.compile(r"(?<![\w/.,])\d(?:[ \t-]?\d){9,17}(?![\w/]|[.,]\d)")
 EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+'-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}(?![\w-])")
 NOT_BEFORE = r"(?<![\w/])(?<!\d[.,])"
 NOT_AFTER = r"(?![\w/])(?![.,]\d)"
@@ -21,7 +38,7 @@ IC_STATE_CODES = set(range(1, 17)) | set(range(21, 60)) | set(range(60, 69)) | {
 HONORIFICS = (
     r"Encik|En\.?|Puan|Pn\.?|Cik|Tuan|Tn\.?|Mr\.?|Mrs\.?|Ms\.?|Miss|Mdm\.?|Madam|Dato'?|Datuk|Datin|Dr\.?|Haji|Hj\.?|Hajah|Hjh\.?|Sdr\.?|Sdri\.?|Saudara|Saudari|Mister"
 )
-NAME_WORD = r"(?:[A-Z][A-Za-z'\-]+(?!:)|[A-Z]\.|bin|binti|bt\.?|b\.|a/l|a/p|al|ap|@)"
+NAME_WORD = r"(?:(?>[A-Z][A-Za-z'\-]+)(?!:)|[A-Z]\.|bin|binti|bt\.?|b\.|a/l|a/p|al|ap|@)"
 NAME_RUN = rf"{NAME_WORD}(?:[ \t]+{NAME_WORD}){{0,5}}"
 HONORIFIC_RE = re.compile(rf"(?<!\w)(?:{HONORIFICS})[ \t]+(?P<name>{NAME_RUN})")
 GREETING_RE = re.compile(

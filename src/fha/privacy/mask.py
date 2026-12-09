@@ -1,6 +1,6 @@
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from fha.privacy import patterns as p
 from fha.privacy.local_names import NamesUnavailable
@@ -127,13 +127,25 @@ class Masker:
         kinds = {t.split("_")[0].strip("[") for t in tokens}
         return self._kinds[key], "[NAME]" if kinds == {"PERSON"} else "[PARTY]" if kinds == {"PARTY"} else "[NAME]"
 
-    def find(self, text: str) -> list[Span]:
+    def find(self, text: str, noisy: bool = False) -> list[Span]:
         self._build()
         spans: list[Span] = []
         protected = [(m.start(), m.end()) for m in TOKEN_RE.finditer(text)]
         for m in p.IC_RE.finditer(text):
-            if p.valid_ic(m):
+            spans.append(Span(m.start(), m.end(), "ID_NUMBER", m.group(0), "pattern", "[ID_NUMBER]"))
+        for m in p.ID_LABEL_RE.finditer(text):
+            spans.append(Span(m.start("value"), m.end("value"), "ID_NUMBER", m.group("value"), "pattern", "[ID_NUMBER]"))
+        if noisy:
+            for regex, kind in ((p.PHONE_LABEL_RE, "PHONE"), (p.BANK_LABEL_RE, "ACCOUNT_NO")):
+                for m in regex.finditer(text):
+                    spans.append(Span(m.start("value"), m.end("value"), kind, m.group("value"), "pattern", "[PHONE]" if kind == "PHONE" else "[ACCOUNT_NO]"))
+            for regex in (p.PLUS_PHONE_RE, p.LOCAL_PHONE_RE):
+                for m in regex.finditer(text):
+                    spans.append(Span(m.start(), m.end(), "PHONE", m.group(0), "pattern", "[PHONE]"))
+            for m in p.NOISY_IC_RE.finditer(text):
                 spans.append(Span(m.start(), m.end(), "ID_NUMBER", m.group(0), "pattern", "[ID_NUMBER]"))
+            for m in p.LONG_NUMBER_RE.finditer(text):
+                spans.append(Span(m.start(), m.end(), "NUMBER", m.group(0), "pattern", "[NUMBER]"))
         for m in p.PASSPORT_RE.finditer(text):
             spans.append(Span(m.start(), m.end(), "ID_NUMBER", m.group(0), "pattern", "[ID_NUMBER]"))
         for regex, kind in ((p.ACCOUNT_RE, "ACCOUNT_NO"), (p.VEHICLE_RE, "VEHICLE_NO")):
@@ -192,8 +204,8 @@ class Masker:
                 lines.append(line.strip())
         return list(dict.fromkeys(lines))
 
-    def mask(self, text: str, origin: str = "text") -> Masked:
-        result = self._mask_once(text, origin)
+    def mask(self, text: str, origin: str = "text", noisy: bool = False) -> Masked:
+        result = self._mask_once(text, origin, noisy)
         if self.names is None or not result.text:
             return result
         lines = self.candidates(result.text)
@@ -210,7 +222,7 @@ class Masker:
                 self.vault.add("PERSON", name, f"local model, {origin}")
                 added = True
         if added:
-            result = self._mask_once(text, origin)
+            result = self._mask_once(text, origin, noisy)
             result.counts["PERSON by local model"] += 1
         return result
 
@@ -226,12 +238,12 @@ class Masker:
         result.text = "".join(piece if TOKEN_RE.fullmatch(piece) or re.fullmatch(r"\[[A-Z_]+\]", piece) else re.sub(r"(?<![\w@./-])[A-Z][A-Za-z'\-]+(?![\w@])", hide, piece) for piece in pieces)
         return result
 
-    def _mask_once(self, text: str, origin: str) -> Masked:
+    def _mask_once(self, text: str, origin: str, noisy: bool = False) -> Masked:
         if not text:
             return Masked(text or "")
         result = Masked("")
         out, last = [], 0
-        for span in self.find(text):
+        for span in self.find(text, noisy):
             token = span.token or self._token_for(span, origin)
             out.append(text[last : span.start])
             out.append(token)
@@ -242,7 +254,7 @@ class Masker:
         return result
 
     def _token_for(self, span: Span, origin: str) -> str:
-        if span.kind in ("ID_NUMBER", "ACCOUNT_NO", "VEHICLE_NO"):
+        if span.kind in ("ID_NUMBER", "ACCOUNT_NO", "VEHICLE_NO", "NUMBER"):
             return f"[{span.kind}]"
         if self.learn:
             token = self.vault.add(span.kind, span.value, origin)
@@ -263,8 +275,10 @@ def _resolve(spans: list[Span], protected: list[tuple[int, int]]) -> list[Span]:
     chosen: list[Span] = []
     for span in spans:
         if chosen and span.start < chosen[-1].end:
-            if span.end > chosen[-1].end and (span.end - span.start) > (chosen[-1].end - chosen[-1].start):
-                chosen[-1] = span
+            last = chosen[-1]
+            if span.end > last.end:
+                longer = (span.end - span.start) > (last.end - last.start)
+                chosen[-1] = replace(span, start=last.start) if longer else replace(last, end=span.end)
             continue
         chosen.append(span)
     return chosen

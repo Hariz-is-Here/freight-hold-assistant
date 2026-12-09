@@ -28,6 +28,7 @@ COMMON = frozenset(
     transport truck supplier internal operations ops sales team staff supervisor manager admin officer
     inspection exam examination physical valuation classification tariffs mismatch mismatches document documents
     docs copy copies scan scanned original telex surrender seal seals type size teu vgm cutoff cut off rolled
+    signature signed sign stamp chop driver drivers vehicle lorry prime mover collected collection received
     roll rolling shortage congestion delay delayed delays late early schedule scheduled booking booked confirm
     confirmed confirmation cancel cancelled closing closed open case cases procedure procedures policy policies
     version section step steps responsibility responsible fault account billing bill billed credit debit note
