@@ -2,23 +2,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from fha.readers.legacy import ContainerRow
 from fha.readers.refdata import TariffTier
 
 CENT = Decimal("0.01")
-PAYER = {
-    "classification": ("Consignee", "POL-01 v2 section 3"),
-    "valuation": ("Consignee", "POL-01 v2 section 3"),
-    "permit": ("Consignee", "POL-01 v2 section 3"),
-    "duty": ("Consignee", "POL-01 v2 section 3"),
-    "examination": ("Consignee; a waiver may be requested by a supervisor", "POL-01 v2 sections 3 and 4.1"),
-    "freight_unpaid": ("Billed to consignee; recoverable from shipper", "POL-01 v2 section 3"),
-    "document_error": ("Billed to consignee; recoverable from shipper", "POL-01 v2 section 3"),
-    "congestion": ("Claim from carrier or terminal", "POL-01 v2 section 3"),
-    "company_haulier": ("Company, with supervisor approval", "POL-01 v2 section 3"),
-    "rollover": ("Claim from carrier", "POL-01 v2 section 3"),
-    "empty_shortage": ("Claim from carrier", "POL-01 v2 section 3"),
-}
 
 
 @dataclass
@@ -33,6 +19,8 @@ class Hold:
     cause: str
     start: date
     end: date | None
+    payer: str = ""
+    citation: str = ""
     evidence: str = ""
 
 
@@ -87,13 +75,13 @@ def tier_charges(days: int, tiers: list[TariffTier], size: str) -> list[TierChar
     return charges
 
 
-def container_charge(row: ContainerRow, direction: str, carrier: str, tariff: list[TariffTier], as_of: date) -> ContainerCharge | None:
+def container_charge(row, direction: str, carrier: str, tariff: list[TariffTier], as_of: date, tariff_doc: str = "TAR-01 v3") -> ContainerCharge | None:
     if direction == "import":
         start, end, basis = row.discharged, row.empty_returned, "import combined demurrage and detention, from discharge to empty return"
-        citation = "TAR-01 v3 section 1.2 and section 2"
+        citation = f"{tariff_doc} sections 1.2, 2 and 3"
     else:
         start, end, basis = row.gate_out, row.gate_in, "export detention, from empty pick-up to full return to the terminal"
-        citation = "TAR-01 v3 section 1.3 and section 2"
+        citation = f"{tariff_doc} sections 1.3, 2 and 3"
     if start is None:
         return None
     running = end is None
@@ -108,13 +96,13 @@ def container_charge(row: ContainerRow, direction: str, carrier: str, tariff: li
     chargeable = max(0, used - free)
     parts = tier_charges(chargeable, tiers, row.size)
     amount = sum((p.amount for p in parts), Decimal(0))
-    charge = ContainerCharge(row.container_no, row.size, basis, start, end, running, free, used, chargeable, parts, amount, carrier, citation + " and section 3")
+    charge = ContainerCharge(row.container_no, row.size, basis, start, end, running, free, used, chargeable, parts, amount, carrier, citation)
     if running:
         charge.notes.append(f"still running: counted up to {as_of:%d/%m/%Y}")
     return charge
 
 
-def split_by_cause(charge: ContainerCharge, holds: list[Hold], as_of: date) -> ContainerCharge:
+def split_by_cause(charge: ContainerCharge, holds: list[Hold], as_of: date, policy: str = "POL-01 v2") -> ContainerCharge:
     charge.shares = []
     if charge.chargeable_days == 0 or not holds:
         charge.unexplained_days = charge.chargeable_days
@@ -124,12 +112,13 @@ def split_by_cause(charge: ContainerCharge, holds: list[Hold], as_of: date) -> C
         hold_days = max(0, (min(end, charge.end) - max(hold.start, charge.start)).days)
         days = min(charge.chargeable_days, hold_days)
         amount = (charge.amount * days / charge.chargeable_days).quantize(CENT, rounding=ROUND_HALF_UP)
-        payer, citation = PAYER.get(hold.cause, ("Not set by POL-01, a supervisor decides", "POL-01 v2 section 3"))
-        charge.shares.append(CauseShare(hold.cause, hold_days, days, amount, payer, citation + "; split by POL-01 v2 sections 2.2 and 2.3", hold.evidence))
+        payer = hold.payer or "Not set by the policy, a supervisor decides"
+        citation = (hold.citation or f"{policy} section 3") + f"; split by {policy} sections 2.2 and 2.3"
+        charge.shares.append(CauseShare(hold.cause, hold_days, days, amount, payer, citation, hold.evidence))
     total_days = sum(s.days_caused for s in charge.shares)
     if total_days > charge.chargeable_days:
         charge.notes.append(
-            f"the holds add up to {total_days} days, more than the {charge.chargeable_days} chargeable days. POL-01 does not say how to split overlapping holds, so a supervisor decides"
+            f"the holds add up to {total_days} days, more than the {charge.chargeable_days} chargeable days. {policy} does not say how to split overlapping holds, so a supervisor decides"
         )
     charge.unexplained_days = max(0, charge.chargeable_days - total_days)
     return charge

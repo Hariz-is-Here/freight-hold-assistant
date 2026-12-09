@@ -117,6 +117,68 @@ def cmd_mask_export(args) -> int:
     return 0
 
 
+def cmd_ingest(args) -> int:
+    from fha import db
+    from fha.ingest import ingest
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    config = settings.load()
+    db.upgrade(config)
+    words = _vocabulary(config)
+    with db.connect(config) as conn:
+        vault = PostgresVault(config.vault_key, conn)
+        masker = Masker(vault, words, names=_local_names(config))
+        counts = ingest(conn, masker, config.exports_dir, config.as_of_date.year, config.work_dir, config.company_email_domain)
+        conn.commit()
+    for key in sorted(counts):
+        print(f"{key}: {counts[key]}")
+    return 0
+
+
+def _cloud(config, conn):
+    from fha.llm import CloudModel
+    from fha.privacy.guard import Guard
+    from fha.privacy.mask import Masker
+    from fha.privacy.vault import PostgresVault
+
+    masker = Masker(PostgresVault(config.vault_key, conn), _vocabulary(config), learn=False)
+    return CloudModel(config.llm_api_key, Guard(masker), conn)
+
+
+def cmd_extract_events(args) -> int:
+    from fha import db
+    from fha.shipments.text_events import extract
+
+    config = settings.load()
+    db.upgrade(config)
+    with db.connect(config) as conn:
+        counts = extract(conn, _cloud(config, conn), args.model or config.llm_model, args.limit)
+    for key in sorted(counts):
+        print(f"{key}: {counts[key]}")
+    return 0
+
+
+def cmd_answer(args) -> int:
+    from fha import db
+    from fha.shipments import answer, report
+
+    config = settings.load()
+    with db.connect(config) as conn:
+        job_no, problem = answer.find_job(conn, args.reference)
+        if job_no is None:
+            print(problem)
+            return 1
+        result = answer.build(conn, job_no, config.as_of_date, config.exports_dir, config.company_dir / "procedures")
+        if not args.no_ai:
+            from fha.shipments.pick import pick_cause
+
+            result.pick = pick_cause(_cloud(config, conn), args.model or config.llm_model, result)
+            conn.commit()
+    print(report.render_text(result))
+    return 0
+
+
 def cmd_peek(args) -> int:
     from fha.privacy.peek import peek, test_references
 
@@ -187,6 +249,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("new-key", help="print a new random key for VAULT_KEY").set_defaults(func=cmd_new_key)
     sub.add_parser("db-upgrade", help="create or update the database tables").set_defaults(func=cmd_db_upgrade)
     sub.add_parser("vault-seed", help="load known names, phones and emails into the encrypted vault").set_defaults(func=cmd_vault_seed)
+    sub.add_parser("ingest", help="read every source, mask the free text and load the facts into the database").set_defaults(func=cmd_ingest)
+    events_cmd = sub.add_parser("extract-events", help="turn masked emails and remarks into dated events with the cloud model (cached)")
+    events_cmd.add_argument("--model", help="model to use instead of LLM_MODEL")
+    events_cmd.add_argument("--limit", type=int, help="only the first N messages, for a quick check")
+    events_cmd.set_defaults(func=cmd_extract_events)
+    answer_cmd = sub.add_parser("answer", help="why is this job held or charged: causes, D&D split, evidence and timeline (masked)")
+    answer_cmd.add_argument("reference", help="job, B/L or container number")
+    answer_cmd.add_argument("--no-ai", action="store_true", help="evidence, timeline and D&D only, without the model's pick")
+    answer_cmd.add_argument("--model", help="model to use instead of LLM_MODEL")
+    answer_cmd.set_defaults(func=cmd_answer)
     sub.add_parser("mask-export", help="write masked copies of emails, tracker and parties to work/masked").set_defaults(func=cmd_mask_export)
 
     peek_cmd = sub.add_parser("peek", help="print a veiled sample of masked rows, leaving out test jobs")
