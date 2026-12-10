@@ -6,9 +6,11 @@ from psycopg.rows import dict_row
 
 from fha.settings import Settings
 
+LOCAL_TIME = "Asia/Kuala_Lumpur"
+
 
 def connect(config: Settings) -> psycopg.Connection:
-    return psycopg.connect(config.database_url, row_factory=dict_row, connect_timeout=10)
+    return psycopg.connect(config.database_url, row_factory=dict_row, connect_timeout=10, options=f"-c timezone={LOCAL_TIME}")
 
 
 @contextmanager

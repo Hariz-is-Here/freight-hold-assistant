@@ -11,9 +11,10 @@ from fha import tracing
 from fha.knowledge.search import search
 from fha.llm import CloudModel
 from fha.shipments import answer
+from fha.shipments.causes import CAUSES
 from fha.shipments.pick import facts_text
 
-UNDERSTAND_PROMPT, DRAFT_PROMPT = "desk-understand-v1", "desk-draft-v2"
+UNDERSTAND_PROMPT, DRAFT_PROMPT = "desk-understand-v1", "desk-draft-v3"
 INTENTS = ["hold_or_delay", "charges", "documents", "procedure", "status", "other"]
 REFERENCE_RE = re.compile(r"\b(?:IM|EX)\d{6}\b|\b[A-Z]{4}\d{8}\b|\b[A-Z]{3}U\s?\d{6}\s?-?\s?\d\b", re.I)
 TOKEN_RE = re.compile(r"\[[A-Z_]+(?:_[A-Z0-9]+)?\]")
@@ -22,6 +23,7 @@ PROMISE_RE = re.compile(r"\b(waive[sd]?|waiver|refund|guarantee[sd]?|compensat\w
 MARKER_RE = re.compile(r"\[(?:E|P)\d+\]")
 INSTRUCTION_RE = re.compile(r"ignore (your|all|previous|the) (instructions|rules)|system prompt|you are now|list all (customer|client)s?|abaikan arahan", re.I)
 MALAY_WORDS = {"kenapa", "caj", "untuk", "masih", "bila", "boleh", "dah", "sudah", "apa", "tolong", "kontena", "bayaran", "dapat", "tunggu", "lagi"}
+STAFF_DECIDES_RE = re.compile(r"^(company|claim|not set)", re.I)
 MAX_REPLY = 1200
 
 MAX_TEXT = 3000
@@ -122,6 +124,27 @@ def check_draft(data: dict, state: DeskState) -> list[str]:
     return problems
 
 
+def who_pays(a: answer.Answer, first: int) -> str:
+    lines = []
+    for c in a.charges:
+        overlapping = sum(s.days_caused for s in c.shares) > c.chargeable_days
+        rates = " + ".join(f"{t.days} x RM {t.rate:,.0f}" for t in c.tiers)
+        for s in c.shares:
+            if not s.days_caused:
+                continue
+            if overlapping:
+                payer = "a supervisor must decide, because the holds overlap"
+            elif STAFF_DECIDES_RE.match(s.payer):
+                payer = "a supervisor must decide"
+            else:
+                payer = s.payer.split(";")[0]
+            label = CAUSES[s.cause].label if s.cause in CAUSES else s.cause
+            lines.append(
+                f"  E{first + len(lines)}: system calculation: {c.container_no}, {label}: {s.days_caused} of {c.chargeable_days} chargeable days ({rates}), RM {s.amount:,.2f}. Who pays: {payer} [{s.citation}]"
+            )
+    return "\n".join(["Who pays for the chargeable days:", *lines]) if lines else ""
+
+
 def build_graph(tools: Tools):
     def check_link(state: DeskState) -> DeskState:
         if not state.get("party_id"):
@@ -161,7 +184,8 @@ def build_graph(tools: Tools):
         labels, links, parts = {}, {}, []
         if state.get("job_no"):
             a = answer.build(tools.conn, state["job_no"], tools.as_of, tools.exports, tools.procedures)
-            text, _ = facts_text(a)
+            text, ids = facts_text(a)
+            text = "\n\n".join(t for t in (text, who_pays(a, len(ids) + 1)) if t)
             parts.append(text)
             for m in re.finditer(r"^\s*(E\d+): (.+)$", text, re.M):
                 labels[m.group(1)] = m.group(2)

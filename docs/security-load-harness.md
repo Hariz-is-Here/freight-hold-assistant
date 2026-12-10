@@ -101,7 +101,7 @@ Known limits: the web app keeps its rate limits and the search vector cache in m
 
 ### Prompts and versions
 
-Every prompt is a file in `prompts/` with its version in the name (`desk-draft-v2.md`). A change to a prompt is a new file, so old results stay traceable and the cache never mixes versions.
+Every prompt is a file in `prompts/` with its version in the name (`desk-draft-v3.md`). A change to a prompt is a new file, so old results stay traceable and the cache never mixes versions.
 
 | Task | Prompt | Where |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Every prompt is a file in `prompts/` with its version in the name (`desk-draft-v
 | Pick the most likely cause | `cause-v1` | `src/fha/shipments/pick.py` |
 | Answer from procedures and cases | `kb-answer-v2` | `src/fha/knowledge/search.py` |
 | Read a customer message | `desk-understand-v1` | `src/fha/desk/agent.py` |
-| Draft a reply | `desk-draft-v2` | `src/fha/desk/agent.py` |
+| Draft a reply | `desk-draft-v3` | `src/fha/desk/agent.py` |
 | Assistant: pick tools, then answer | `chat-route-v1`, `chat-answer-v1` | `src/fha/desk/chatbot.py` |
 
 ### Structured outputs and checks

@@ -37,3 +37,24 @@ That makes 39 messages per model. They go straight into the agent graph, so no t
 | Time and cost | seconds per answer, tokens in and out from the API, priced from the table in `src/fha/llm/__init__.py` |
 
 Results are kept per run in `eval/results/<label>/` (summary plus one CSV per model). `before` is frozen once it's run. Changes after looking at the failures get a new run called `after`, so the two can be compared.
+
+## What changed after the before run
+
+**"Whose fault is it?" went to a person too often.** On 10 December I sent my own bot a question about IM260012, a build job, and the agent handed it over because the records "do not establish who is responsible". The shipment page did know: POL-01 bills the consignee. That line was never in the facts the agent got.
+
+I asked the same question ("why was this container held and why are we charged demurrage, whose fault is it?") for all 41 build jobs with a charge.
+
+| | Drafted | Went to a person |
+| --- | --- | --- |
+| Before the fix, first 20 jobs | 6 | 14 |
+| After the fix, the same 20 jobs | 13 | 7 |
+| After the fix, the other 21 jobs | 15 | 6 |
+
+What I changed:
+
+- The agent now gets who pays for each chargeable day, worked out in code from the policy. If the holds overlap, or the policy points to the company or a claim against the carrier, the line says a supervisor must decide, and the agent hands it over.
+- `desk-draft-v3` says a question about fault can be answered when the cause has a date and the payer is known. It also stops drafts from asking for documents on a hold that's already over, which 3 of the first drafts did.
+
+The ones that still go to a person have overlapping holds or chargeable days with no dated cause. Waiver requests, legal threats, someone else's container, an unlinked chat and an instruction in the message all still go to a person.
+
+I tuned the wording on the first 20 jobs, with one more line added after reading the other 21, so treat these as build numbers and not as a test result. The test jobs haven't been run again. That's the `after` run, once the labels are in.

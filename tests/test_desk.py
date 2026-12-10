@@ -1,5 +1,8 @@
+from decimal import Decimal
+from types import SimpleNamespace
+
 from fha.desk import agent
-from fha.desk.agent import Tools, build_graph, check_draft, references, rules_understanding
+from fha.desk.agent import Tools, build_graph, check_draft, references, rules_understanding, who_pays
 from fha.desk.outbox import why_blocked
 from fha.desk.access import can_work_on
 
@@ -70,11 +73,34 @@ def test_reference_of_another_customer_is_treated_as_unknown(monkeypatch):
 def test_no_ai_means_manual_not_a_guess(monkeypatch):
     monkeypatch.setattr(agent.answer, "find_job", lambda conn, ref: ("IM260001", ""))
     monkeypatch.setattr(agent, "search", lambda *a, **k: [])
-    monkeypatch.setattr(agent.answer, "build", lambda *a, **k: None)
+    monkeypatch.setattr(agent.answer, "build", lambda *a, **k: SimpleNamespace(charges=[]))
     monkeypatch.setattr(agent, "facts_text", lambda a: ("Job IM260001.\n  E1: email x.eml: \"held\"", {}))
     conn = FakeConn(owners={"IM260001": "[PARTY_P1007]"})
     state = build_graph(tools(conn)).invoke({"party_id": "P1007", "text": "Why is IM260001 held?"})
     assert state["outcome"] == "Manual reply needed" and "switched off" in state["reason"]
+
+
+def charge(*shares, chargeable=4):
+    return SimpleNamespace(
+        container_no="ABCU1234567",
+        chargeable_days=chargeable,
+        tiers=[SimpleNamespace(days=chargeable, rate=Decimal(150))],
+        shares=[SimpleNamespace(cause=c, days_caused=d, amount=Decimal(150 * d), payer=p, citation="POL-01 v2 section 3") for c, d, p in shares],
+    )
+
+
+def test_who_pays_is_in_the_facts_with_its_own_evidence_id():
+    text = who_pays(SimpleNamespace(charges=[charge(("do_held", 4, "Billed to the consignee"), ("haulier_unavailable", 0, "Company"))]), 5)
+    assert "\n  E5: system calculation: ABCU1234567, Delivery order held by the shipping line: 4 of 4 chargeable days (4 x RM 150), RM 600.00. Who pays: Billed to the consignee [POL-01 v2 section 3]" in text
+    assert "E6" not in text
+    assert who_pays(SimpleNamespace(charges=[]), 1) == ""
+
+
+def test_who_pays_leaves_hard_cases_to_a_supervisor():
+    overlap = who_pays(SimpleNamespace(charges=[charge(("hs_query", 4, "Consignee"), ("congestion", 3, "Claim from the carrier"))]), 1)
+    assert overlap.count("a supervisor must decide, because the holds overlap") == 2 and "Consignee" not in overlap
+    company = who_pays(SimpleNamespace(charges=[charge(("haulier_unavailable", 4, "Company, with supervisor approval"))]), 1)
+    assert "Who pays: a supervisor must decide [" in company and "Company" not in company
 
 
 def test_draft_checks():
