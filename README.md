@@ -18,9 +18,21 @@ For the operations team at Selat Bestari Logistics, a freight forwarder and cust
 
 Personal data stays on the company's PC. The cloud model only ever gets masked text, and no image goes to any model.
 
-## Demo
+## Demo video
 
-The demo video (under 3 minutes) will be embedded here.
+Video link goes here.
+
+What the video shows, in order:
+
+- Looking up job IM260012: the most likely cause with its evidence, then the D&D days and amount split by cause and party, the missing evidence and the timeline.
+- A customer asks on Telegram why their container was held and whose fault the demurrage is. It becomes a ticket with a drafted reply and numbered sources.
+- A staff member approves it. The history shows who did what and when, and the reply arrives on Telegram.
+- A hard case: the same customer asks about a container that isn't theirs. The ticket goes to Manual reply needed with the reason, and nothing about that container is shared.
+- The staff assistant answers a procedure question and cites document, section and page.
+- A supervisor signs in and sees response times, overdue reviews, common causes and why tickets went to a person.
+- The reminder email for a draft nobody reviewed. It only has a link to the ticket.
+
+Names show as tokens like [PARTY_P1010] the whole way through. The real name only goes in when an approved reply is sent. The reminder was set to 1 minute for the recording, the default is 120.
 
 ## How it fits together
 
@@ -51,7 +63,7 @@ The full diagram, the users, and what's done by code, the AI and a person are in
 
 ## Run it
 
-You need Windows or Linux with Docker Desktop, Python 3.13, and [Ollama](https://ollama.com) with two models:
+You need Windows or Linux with Docker Desktop, Python 3.12 or newer (I built it on 3.14), and [Ollama](https://ollama.com) with two models:
 
 ```
 ollama pull qwen3.5:4b
