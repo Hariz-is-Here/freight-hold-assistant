@@ -20,7 +20,7 @@ Personal data stays on the company's PC. The cloud model only ever gets masked t
 
 ## Demo video
 
-Video link goes here.
+https://github.com/user-attachments/assets/bf0895f3-f2fe-4415-9a80-5ac9cabe91cf
 
 What the video shows, in order:
 
